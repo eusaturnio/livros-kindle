@@ -6,6 +6,8 @@ Rodam no Linux, com o KOReader de computador em `/home/claude/ko/VERSAO/lib/kore
 - `prepara.py` e `t_mapa.lua`: posições e trechos de texto, comparados com o aplicativo.
 - `t_letra.lua` e `t_avisos.lua`: janela Aa, painel e notificações.
 - `t_ler.lua` e `t_app.py`: leitura, marcação e volta ao aplicativo.
+- `zera.sh`: recomeça o Drive de mentira com os livros de exemplo; rode antes de `tudo.sh`.
+- `t_barra.lua`: barra de baixo, Ajustes, lidos do ano, recentes e marcação única.
 - `t_descanso.lua`: tela de descanso, contas da leitura e lidos no ano.
 - `t_unidos.lua`: livros iguais que o aplicativo une.
 - `t_pdf.lua`, `t_dois.lua`: PDF, quadrinhos, conflitos, quedas e acesso vencido.

@@ -36,7 +36,7 @@ function A.poe(ds)
 end
 -- com o livro aberto: muda só o que é diferente
 local function aplica(ui, novo)
-    local v = A.le(); lembra(novo); local o = A.le(); local function ev(...) ui:handleEvent(Event:new(...)) end
+    local v = A.le(); lembra(novo); if not ui then return end local o = A.le(); local function ev(...) ui:handleEvent(Event:new(...)) end
     if o.fonte ~= v.fonte then ev("SetFont", o.fonte) end
     if o.tam ~= v.tam then ev("SetFontSize", o.tam) end
     if o.linha ~= v.linha then ev("SetLineSpace", o.linha) end
@@ -57,8 +57,9 @@ function A.maisFontes(escolhe)
 end
 
 local ABAS = { { "temas", "Temas" }, { "fonte", "Fonte" }, { "layout", "Layout" }, { "melhora", "Melhorias" } }
-function A.abre(ui, fechou)
-    local j; local function muda(n) aplica(ui, n); UIManager:scheduleIn(.1, function() if j.img then j:refaz() end end) end
+-- sem livro aberto (ui nil), só guarda as escolhas e avisa em mudou()
+function A.abre(ui, fechou, mudou)
+    local j; local function muda(n) aplica(ui, n); if mudou then mudou() end UIManager:scheduleIn(.1, function() if j.img then j:refaz() end end) end
     local function um(k, v) muda{ [k] = v } end
     j = T.Faixa:new{ aoFechar = fechou, desenha = function(self, p)
         local H, alt = T.altura(), 334; local y = H - alt; local o = A.le(); self.partes = { { 0, y, 600, alt } }; p:ret(0, y, 600, 2)

@@ -233,37 +233,49 @@ function E.controles()
     UIManager:show(j)
 end
 
-local TOM = { amarelo = 0xE4, azul = 0xCF, rosa = 0xD8, verde = 0xC4, roxo = 0xB4, vermelho = 0xA8, laranja = 0xDC }
--- h: módulo de marcações do KOReader; i: marcação que já existe, ou nil para um trecho novo
+-- observações curtas que a pessoa já escreveu, das mais usadas para as menos
+local function minhasObs(ui)
+    local q, l = {}, {}; local function poe(s) s = V(s); if s and not s:find("\n") and B.u16(s) <= 24 then if not q[s] then q[s] = 0; l[#l + 1] = s end q[s] = q[s] + 1 end end
+    for id, d in pairs(D.livros) do if not r or id ~= r.id then for _, m in ipairs(d.livro.marks or {}) do poe(m.nt) end end end for _, a in ipairs(ui.annotation.annotations) do poe(a.note) end
+    table.sort(l, function(a, b) if q[a] ~= q[b] then return q[a] > q[b] end return a < b end); return l
+end
+-- h: módulo de marcações do KOReader; i: marcação que já existe, ou nil para um trecho novo.
+-- Há um tipo só de marcação, cinza. No aplicativo, as novas são amarelas e as antigas continuam com a cor delas
 function E.marcar(h, i, outros)
-    local ui = h.ui; local item = i and ui.annotation.annotations[i]; local atual = item and (item.livros_cor and L.corTela(item.livros_cor) == item.color and item.livros_cor) or not item and (B.aj("cor") or "amarelo"); local j, feito
+    local ui = h.ui; local item = i and ui.annotation.annotations[i]; local j, feito
     local y0 = h.hold_pos and h.hold_pos.y; if item and h.getHighlightVisibleBoxes then local ok, bx = pcall(h.getHighlightVisibleBoxes, h, i); if ok and bx and bx[1] then y0 = bx[1].y end end
     local emCima = type(y0) == "number" and y0 > Screen:getHeight() * .52
     local function limpa() if not item then h:clear() end UIManager:setDirty(ui.dialog, "ui") end
-    local function cria(c) -- marca o trecho novo e devolve o número dele
-        local v = h.view.highlight; local a, b = v.saved_drawer, v.saved_color; v.saved_drawer, v.saved_color = "lighten", L.corTela(c); local n = h:saveHighlight(false); v.saved_drawer, v.saved_color = a, b
-        if n then ui.annotation.annotations[n].livros_cor = c end return n
+    local function cria() -- marca o trecho novo e devolve o número dele
+        local v = h.view.highlight; local a, b = v.saved_drawer, v.saved_color; v.saved_drawer, v.saved_color = "lighten", L.corTela("amarelo"); local n = h:saveHighlight(false); v.saved_drawer, v.saved_color = a, b
+        if n then ui.annotation.annotations[n].livros_cor = "amarelo" end return n
     end
     local function fecha() feito = true; UIManager:close(j) end
-    local function cor(c)
-        B.aj("cor", c); fecha()
-        if item then item.color = L.corTela(c); item.livros_cor = c; ui:handleEvent(Event:new("AnnotationsModified", { item })) else cria(c) end
-        limpa(); salvaLogo()
+    local function poeObs(n, s)
+        local a = ui.annotation.annotations[n]; if not a then return end local tinha = V(a.note) ~= nil; s = s and s:gsub("^%s+", ""):gsub("%s+$", ""); if s == "" then s = nil end; a.note = s
+        pcall(h.writePdfAnnotation, h, "content", a, s or ""); local tem = s ~= nil; local e = { a }; if tem ~= tinha then e.nb_highlights_added, e.nb_notes_added = tem and -1 or 1, tem and 1 or -1 end
+        ui:handleEvent(Event:new("AnnotationsModified", e)); limpa(); salvaLogo()
     end
+    local function escreve()
+        fecha(); local n = i or cria(); if not item then h:clear() end if not n then return limpa() end
+        local a = ui.annotation.annotations[n]; local d; d = require("ui/widget/inputdialog"):new{ title = "Observação", input = V(a.note) or "", input_hint = "Escreva o que quiser", allow_newline = true, buttons = { {
+            { text = "Cancelar", id = "close", callback = function() UIManager:close(d, "flashui"); if not item then for k, x in ipairs(ui.annotation.annotations) do if x == a then h:deleteHighlight(k) end end end limpa(); salvaLogo() end },
+            { text = "Salvar", is_enter_default = false, callback = function() local s = d:getInputText(); UIManager:close(d, "flashui"); for k, x in ipairs(ui.annotation.annotations) do if x == a then poeObs(k, s) end end end } } } }
+        UIManager:show(d); d:onShowKeyboard()
+    end
+    local obs = minhasObs(ui); local atual = item and V(item.note)
     j = Faixa:new{ aoFechar = function() if not feito then limpa() end end, desenha = function(self, p)
-        local h1 = 226; local y = emCima and 20 or T.altura() - 20 - h1; self.partes = { { 20, y, 560, h1 } }
+        local cs, x = {}, 38; for _, s in ipairs(obs) do local w = p:largura(s, "I6", 15) + 28; if x + w <= 562 then cs[#cs + 1] = { s, x }; x = x + w + 8 end end
+        local tem = #cs > 0; local h1 = 126 + (tem and 88 or 0) + (atual and 30 or 0); local y = emCima and 20 or T.altura() - 20 - h1; self.partes = { { 20, y, 560, h1 } }
         p:caixa(20, y, 560, h1, { r = 18, traco = 3, fundo = T.BRANCO })
-        for k = 1, 8 do
-            local x, Y, c = 38 + ((k - 1) % 4) * 132.5, y + 18 + math.floor((k - 1) / 4) * 58, D.CORES[k]
-            if c then p:caixa(x, Y, 122, 48, { r = 10, traco = c == atual and 4 or 2, fundo = T.cor(TOM[c]) }); p:txt(x + 61, Y + 30, D.corNome(c), "I6", 15.5, { al = "c" }); p:zona(x, Y, 122, 48, function() cor(c) end)
-            else p:caixa(x, Y, 122, 48, { r = 10, traco = 2 }); p:ico(item and "trash" or "x", x + 48, Y + 11, 26); p:zona(x, Y, 122, 48, function() fecha(); if item then h:deleteHighlight(i) end limpa(); salvaLogo() end) end
-        end
-        local Y = y + 146
-        p:bot(38, Y, 104, 42, "Nota", function() fecha(); local n = i or cria(atual or "amarelo"); if not item then h:clear() end if n then h:editNote(n, not item) end end)
-        p:bot(150, Y, 132, 42, "Dicionário", function() fecha(); if item then h.selected_text = require("util").tableDeepCopy(item) end h:lookupDict(i) end)
-        p:bot(290, Y, 132, 42, "Wikipédia", function() fecha(); if item then h.selected_text = require("util").tableDeepCopy(item) end h:lookupWikipedia(); if not item then h:clear() end end)
-        p:bot(430, Y, 132, 42, "Mais", function() fecha(); if outros then outros(h) end end)
-        p:txt(300, y + 210, atual and D.corNome(atual) .. ": " .. D.sentido(atual) or "", "I4", 14, { al = "c", max = 520, cor = T.CINZA })
+        if atual then p:txt(38, y + 34, atual:gsub("%s+", " "), "I6", 15.5, { max = 524 }); y = y + 30 end
+        p:bot(38, y + 20, 256, 46, item and "Tirar marcação" or "Marcar", function() fecha(); if item then h:deleteHighlight(i) else cria() end limpa(); salvaLogo() end, { cheio = not item, t = 17 })
+        p:bot(306, y + 20, 256, 46, atual and "Mudar observação" or "Observação", escreve, { t = 17 }); y = y + 66
+        if tem then p:txt(38, y + 32, "Suas observações", "I4", 14, { cor = T.CINZA }); for _, c in ipairs(cs) do p:chip(c[2], y + 42, c[1], c[1] == atual, function() fecha(); local n = i or cria(); local curta; for _, o in ipairs(obs) do if o == atual then curta = true end end -- um texto longo não se perde: a escolhida entra na linha de baixo
+                if n then poeObs(n, c[1] == atual and "" or atual and not curta and atual .. "\n" .. c[1] or c[1]) else limpa() end end) end y = y + 88 end
+        p:ret(38, y + 12, 524, 1, T.CLARO)
+        for k, o in ipairs{ { "Dicionário", function() fecha(); if item then h.selected_text = require("util").tableDeepCopy(item) end h:lookupDict(i) end }, { "Wikipédia", function() fecha(); if item then h.selected_text = require("util").tableDeepCopy(item) end h:lookupWikipedia(); if not item then h:clear() end end }, { "Mais opções", function() fecha(); if outros then outros(h) end end } } do
+            p:txt(125 + (k - 1) * 175, y + 43, o[1], "I6", 15.5, { al = "c" }); p:zona(38 + (k - 1) * 175, y + 14, 174, 44, o[2]) end
     end }
     UIManager:show(j)
 end

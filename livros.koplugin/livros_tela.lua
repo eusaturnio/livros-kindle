@@ -111,7 +111,7 @@ function P:par(x, y, w, s, f, t, o)
     local m = TextBoxWidget:new{ text = s, face = face, width = px(w), line_height = lh, for_measurement_only = true, lang = "pt" }; local h = m:getTextHeight(); m:free()
     if alt and h > alt then h = alt else alt = nil end
     if o.so ~= "medir" then
-        local b = TextBoxWidget:new{ text = s, face = face, width = px(w), line_height = lh, height = alt, height_adjust = alt and true, height_overflow_show_ellipsis = alt and true, alignment = o.al or "left", fgcolor = o.cor or T.PRETO, lang = "pt" }
+        local b = TextBoxWidget:new{ text = s, face = face, width = px(w), line_height = lh, height = alt, height_adjust = alt and true, height_overflow_show_ellipsis = alt and true, alignment = o.al == "justify" and "left" or o.al or "left", justified = o.al == "justify", fgcolor = o.cor or T.PRETO, lang = "pt" }
         b:paintTo(self.bb, px(x), px(y)); b:free()
     end
     return h / T.escala()

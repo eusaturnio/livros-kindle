@@ -27,7 +27,6 @@ function R.livro()
 end
 
 local MES = { "jan.", "fev.", "mar.", "abr.", "maio", "jun.", "jul.", "ago.", "set.", "out.", "nov.", "dez." }
-local TOM = { amarelo = 0xD8, azul = 0x8C, rosa = 0xB8, verde = 0xA0, roxo = 0x78, vermelho = 0x60, laranja = 0xC4 }
 local function numeros(b)
     local r = D.ritmo(b.id); local c, n = D.conta(b), D.paginaDe(b, V(b.pos) or 0); local lido = D.situacao(b) == "lido"; local falta = lido and 0 or math.max(0, c - n)
     local fim = "–"; if lido then fim = "Lido" elseif c > 0 and r.porDia and r.porDia > 0 then local d = math.ceil(falta / r.porDia); if d < 1 then fim = "Hoje" elseif d == 1 then fim = "Amanhã" elseif d < 330 then local q = os.date("*t", os.time() + d * 86400); fim = q.day .. " de " .. MES[q.month] end end
@@ -50,7 +49,7 @@ function R.estat(p, id)
     y = y + 162; local m = B.aj("descansoMarcas") ~= false and ultimas(b) or {}
     if #m > 0 then
         p:txt(24, y, #m == 1 and "Última marcação" or "Últimas marcações", "I7", 16); y = y + 14
-        for _, x in ipairs(m) do local s = "“" .. x.s:gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "") .. "”"; local h = p:par(42, y, 534, s, "L4", 16, { linhas = #m == 1 and 5 or 2, lh = .36 }); p:caixa(24, y + 3, 6, h + 18, { r = 3, fundo = T.cor(TOM[x.c] or 0xA0) }); p:txt(42, y + h + 17, D.corNome(x.c) .. " · página " .. B.num(D.paginaDe(b, b.kind == "texto" and x.a or (V(x.pg) or x.a + 1) - 1)), "I4", 13.5, { cor = T.CINZA }); y = y + h + 32 end
+        for _, x in ipairs(m) do local s = "“" .. x.s:gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "") .. "”"; local h = p:par(42, y, 534, s, "L4", 16, { linhas = #m == 1 and 5 or 2, lh = .36 }); p:caixa(24, y + 3, 6, h + 18, { r = 3, fundo = T.cor(0xB4) }); p:txt(42, y + h + 17, "Página " .. B.num(D.paginaDe(b, b.kind == "texto" and x.a or (V(x.pg) or x.a + 1) - 1)), "I4", 13.5, { cor = T.CINZA }); y = y + h + 32 end
     elseif V(b.desc) then p:txt(24, y, "Sinopse", "I7", 16); p:par(24, y + 14, 552, (b.desc:gsub("%s+", " ")), "L4", 16, { linhas = 6, lh = .36 }) end
 end
 function R.capa(p, id)

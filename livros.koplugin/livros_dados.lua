@@ -75,7 +75,6 @@ function D.todos() local o = {}; for _, d in pairs(D.livros) do o[#o + 1] = d.li
 D.CORES = { "amarelo", "azul", "rosa", "verde", "roxo", "vermelho", "laranja" }
 D.SENTIDO = { amarelo = "Ideias importantes", azul = "Filosofia e reflexões", rosa = "Emoções", verde = "Aprendizados", roxo = "Mistérios e teorias", vermelho = "Conflitos", laranja = "Outros" }
 function D.sentido(c) local x = V(D.bib.cores) and D.bib.cores[c]; return x and V(x.n) or D.SENTIDO[c] or "" end
-function D.corNome(c) return (c:gsub("^%l", string.upper)) end
 
 function D.metas() local m = V(D.bib.metas) or {}; return { u = V(m.u) or "pag", pag = V(m.pag) or 20, min = V(m.min) or 20 } end
 function D.lido(dia) local m, q = D.metas(), D.bib.dias and D.bib.dias[dia]; if not q then return 0 end return m.u == "pag" and (V(q.n) or 0) or math.floor(V(q.min) or 0) end
