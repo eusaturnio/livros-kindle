@@ -7,6 +7,7 @@ local T = require("livros_tela")
 T.fontes(); T.nitida(B.aj("nitida")); T.menu(B.aj("letra"))
 local E = require("livros_leitura")
 local K = require("livros_casa")
+require("livros_descanso").liga()
 
 local App = WidgetContainer:extend{ name = "livros", is_doc_only = false }
 function App:init()

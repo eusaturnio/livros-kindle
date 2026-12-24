@@ -7,7 +7,7 @@ local igual, ehLista, ehObj, canon, nulo, V = B.igual, B.ehLista, B.ehObj, B.can
 
 local function conj_(t) local o = {}; for _, k in ipairs(t) do o[k] = true end return o end
 local CONJ = conj_{ "marks", "fitas", "reads", "pastas", "genres", "n", "tg", "items", "paginas" }
-local INTEIRO = conj_{ "cover", "pub", "gb", "r" }
+local INTEIRO = conj_{ "cover", "pub", "gb", "r", "at" }
 
 local m3
 local function id(x) if ehObj(x) and x.id ~= nil and x.id ~= nulo then return type(x.id) .. ":" .. tostring(x.id) end return canon(x) end
@@ -62,7 +62,7 @@ local function ordena(l) table.sort(l); return B.lista(l) end
 function J.juntaLivro(a, c)
     local r = rasa(a); local mesmo = a.kind == c.kind and a.len == c.len and a.n == c.n
     r.reads = ordena(uniao(a.reads, c.reads)); r.pastas = uniao(a.pastas, c.pastas)
-    for _, k in ipairs{ "nota", "author", "desc", "year", "isbn", "pub", "gb" } do if not V(a[k]) then r[k] = c[k] end end
+    for _, k in ipairs{ "nota", "author", "desc", "year", "isbn", "pub", "gb", "audio" } do if not V(a[k]) then r[k] = c[k] end end
     if not a.genres or #a.genres == 0 then r.genres = c.genres or B.lista{} end
     if ehObj(c.univ) and c.univ.n and #c.univ.n > 0 then
         local u = rasa(c.univ); for k, v in pairs(ehObj(a.univ) and a.univ or {}) do u[k] = v end
@@ -93,6 +93,8 @@ function J.junta(base, a, c)
         local function mudou(ks, o) for _, k in ipairs(ks) do if not igual(o[k], base.livro[k]) then return true end end return false end
         if mudou(LUGAR, x) and mudou(LUGAR, y) then so(LUGAR, (V(y.opened) or 0) > (V(x.opened) or 0) and y or x) end
         so(FOLHA, mudou(FOLHA, x) and x or y)
+        -- ponto do áudio: vale o mais recente
+        if ehObj(v.audio) and ehObj(x.audio) and ehObj(x.audio.at) and ehObj(y.audio) and ehObj(y.audio.at) then v.audio = rasa(v.audio); v.audio.at = (V(y.audio.at.em) or 0) > (V(x.audio.at.em) or 0) and y.audio.at or x.audio.at end
     else v = J.juntaLivro(x, y) end
     -- duas marcações no mesmo trecho, uma de cada aparelho: fica uma, com as notas das duas
     local ids, de, daqui, out = {}, {}, {}, {}
@@ -108,6 +110,14 @@ function J.junta(base, a, c)
     f = {}; for _, p in ipairs(v.reads or {}) do f[#f + 1] = p end v.reads = ordena(f)
     local ps = {}; for _, p in ipairs(conj(base and base.paginas or {}, a.paginas or {}, c.paginas or {})) do if p.items and #p.items > 0 then ps[#ps + 1] = p end end
     return B.objeto{ livro = v, paginas = B.lista(ps) }
+end
+
+-- o aplicativo uniu dois livros iguais: o que só existia aqui, no que saiu (o), vai para o que ficou (a). Vale a leitura mais adiantada
+local function longe(b) return V(b.done) and 1e12 or V(b.started) and (V(b.pos) or 0) or -1 end
+function J.funde(a, o)
+    local r = J.juntaLivro(a, o); for _, k in ipairs(FOLHA) do r[k] = a[k] end r.id, r.cover, r.dig = a.id, a.cover, a.dig
+    local g = longe(o) > longe(a) and o or a; for _, k in ipairs(LUGAR) do r[k] = g[k] end r.opened = math.max(V(a.opened) or 0, V(o.opened) or 0)
+    return r
 end
 
 -- dias: páginas e minutos lidos em dois aparelhos no mesmo dia se somam

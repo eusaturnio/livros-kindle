@@ -108,4 +108,10 @@ function C.cena(p, ids, x, y, w, h)
     end
     p.bb:blitFrom(bb, T.px(x), T.px(y), 0, 0, W, H); bb:free()
 end
+-- um livro só, na mesma posição do livro da frente da estante. Em telas de poucos pixels, desenha no dobro e reduz, para as bordas ficarem lisas
+function C.sozinho(p, id, x, y, w, h)
+    if T.escala() >= 1.5 then return C.cena(p, { nil, id, nil }, x, y, w, h) end
+    local g = BB.new(T.px(w * 2), T.px(h * 2), BB.TYPE_BB8); C.cena(T.novo(g), { nil, id, nil }, 0, 0, w * 2, h * 2)
+    local q = RenderImage:scaleBlitBuffer(g, T.px(w), T.px(h), true); p.bb:blitFrom(q, T.px(x), T.px(y), 0, 0, q:getWidth(), q:getHeight()); q:free()
+end
 return C

@@ -3,7 +3,7 @@ local function sinc() for _ = 1, 80 do X.espera(.25); if not S.rodando and (S.st
 X.roda(function()
     X.espera(1); X.fechaAvisos(); if not G.ligado() then local p = G.comeca(); os.execute([[curl -s -d '{"aprovado":true}' localhost:9080/_estado >/dev/null]]); G.confere(p); K.sinc(true) end
     X.diz("sinc", sinc()); X.fechaAvisos(); local id; for _, b in ipairs(D.todos()) do if b.title == "Dom Casmurro" then id = b.id end end
-    local b = D.livros[id].livro; X.diz("antes: pos", b.pos, "página", D.paginaDe(b, b.pos), "marcações", #b.marks)
+    local b = D.livros[id].livro; b.pos = b.st[4]; b.started = true; b.done = false; b.opened = B.agora(); do local m = B.lista{}; for _, x in ipairs(b.marks) do if x.c ~= "azul" or B.v(x.nt) then m[#m + 1] = x end end b.marks = m end D.salva(id); X.diz("antes: pos", b.pos, "página", D.paginaDe(b, b.pos), "marcações", #b.marks)
     K.casa:le(id); X.espera(2); local R = require("apps/reader/readerui").instance; X.diz("aberto", R ~= nil, "casa fechada", K.casa == nil); X.fechaAvisos()
     local m = L.mapa(id); X.diz("topo da página", m:pos(R.document:getXPointer()), "fonte", R.font.font_face, "anotações", #R.annotation.annotations, "página do KOReader", R:getCurrentPage(), "de", R.document:getPageCount(), "rótulo", R.pagemap:getCurrentPageLabel(true))
     X.foto("20-leitura"); X.toca(300, 400); X.foto("21-controles"); X.toca(300, 200); X.espera(.3)

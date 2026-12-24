@@ -15,6 +15,7 @@ local E = require("livros_leitura")
 local G = require("livros_google")
 local L = require("livros_livro")
 local N = require("livros_avisos")
+local Desc = require("livros_descanso")
 local R = require("livros_rede")
 local S = require("livros_sinc")
 local T = require("livros_tela")
@@ -85,19 +86,30 @@ function Casa:a_inicio(p)
         p:txt(152, y + 141, c > 0 and D.pct(b) .. "%, página " .. B.num(D.paginaDe(b, V(b.pos) or 0)) .. " de " .. B.num(c) or "Lendo", "I5", 15, { max = 280 }); p:bot(442, y + 116, 116, 38, D.fisico(b) and "Atualizar" or "Continuar", function() self:le(id) end, { cheio = true })
         if sin then p:par(42, y + 168, 516, (sin:gsub("%s+", " ")), "L4", 15.5, { linhas = 3, lh = .4 }) end
     else alt = 92; p:caixa(24, y, 552, alt, { r = 18, traco = 2, cor = T.CLARO }); p:txt(42, y + 38, "Lendo", "I7", 18); p:txt(42, y + 64, "Nenhum livro aberto agora. Toque em uma capa para começar.", "I4", 15, { cor = T.CINZA, max = 516 }) end
-    local ym = self.H - 54 - 18 - 119; local topo = y + alt
+    local ha = 178; local ym = self.H - 54 - 16 - ha; local topo = y + alt
     -- recentes: seis por vez, até doze; deslizar troca o grupo
     local n = math.min(12, #todos); local gs = math.ceil(n / 6); M.rec = math.max(1, math.min(gs, M.rec)); local yr = topo + math.max(12, (ym - topo - 172) / 2)
     p:txt(24, yr + 14, "Adicionados recentemente", "I7", 18); if gs > 1 then for i = 1, gs do p:caixa(576 - (gs - i) * 16 - 9, yr + 4, 9, 9, { r = 4.5, fundo = i == M.rec and T.PRETO or T.cor(0xBB) }) end end
     for i = 1, 6 do local x = todos[(M.rec - 1) * 6 + i]; if x and (M.rec - 1) * 6 + i <= n then local X = 24 + (i - 1) * 94.6; capa(p, x.id, X, yr + 28, 78, function() self:ficha(x.id) end); p:txt(X, yr + 165, x.title, "I6", 14, { max = 80 }) end end
     self:arrasto(0, yr, 600, 175, function(d) local m = M.rec + d; if m >= 1 and m <= gs then M.rec = m; self:refaz() end end)
-    -- metas
-    local m = D.metas(); local g, t = m[m.u], D.lido(B.dia()); p:caixa(24, ym, 552, 119, { r = 18, traco = 2, cor = T.CLARO }); K.anel(p, 82, ym + 59, 36, t / math.max(1, g)); p:txt(82, ym + 67, tostring(t), "I7", 22, { al = "c" })
+    -- metas, à esquerda
+    local m = D.metas(); local g, t = m[m.u], D.lido(B.dia()); p:caixa(24, ym, 270, ha, { r = 18, traco = 2, cor = T.CLARO }); K.anel(p, 72, ym + 48, 32, t / math.max(1, g)); p:txt(72, ym + 55, tostring(t), "I7", 19, { al = "c", max = 44 })
     local u1, u2 = m.u == "pag" and "página" or "minuto", m.u == "pag" and "páginas" or "minutos"
-    p:txt(136, ym + 44, "Meta de hoje", "I7", 15.5); p:txt(136, ym + 65, t >= g and "Meta batida!" or (g - t == 1 and "Falta " or "Faltam ") .. B.pl(g - t, u1, u2), "I4", 15); p:txt(136, ym + 86, B.num(D.lidosNoAno()) .. " lidos em " .. os.date("%Y"), "I4", 15)
-    p:zona(24, ym, 280, 119, function() self:meta() end)
+    p:txt(118, ym + 42, "Meta de hoje", "I7", 15.5, { max = 166 }); p:txt(118, ym + 63, t >= g and "Meta batida!" or (g - t == 1 and "Falta " or "Faltam ") .. B.pl(g - t, u1, u2), "I4", 15, { max = 166 }); p:zona(24, ym, 270, ha, function() self:meta() end)
     local dias, mx = {}, g; for i = 6, 0, -1 do local d = os.time() - i * 86400; local v = D.lido(os.date("%Y-%m-%d", d)); dias[#dias + 1] = { v, i == 0 and "hoje" or ({ "dom", "seg", "ter", "qua", "qui", "sex", "sáb" })[tonumber(os.date("%w", d)) + 1] }; mx = math.max(mx, v) end
-    for i, d in ipairs(dias) do local x = 318 + (i - 1) * 35.3; local h = d[1] > 0 and math.max(4, d[1] / mx * 62) or 2; p:caixa(x, ym + 84 - h, 22, h, { r = math.min(4, h / 2), fundo = d[1] >= g and T.PRETO or T.cor(0xAA) }); p:txt(x + 11, ym + 103, d[2], "I4", 14, { al = "c" }) end
+    for i, d in ipairs(dias) do local x = 42 + (i - 1) * 34.6; local h = d[1] > 0 and math.max(4, d[1] / mx * 50) or 2; p:caixa(x, ym + 148 - h, 22, h, { r = math.min(4, h / 2), fundo = d[1] >= g and T.PRETO or T.cor(0xAA) }); p:txt(x + 11, ym + 166, d[2], "I4", 13.5, { al = "c" }) end
+    self:ano(p, 306, ym, 270, ha)
+end
+-- lidos no ano e as três melhores notas, como no aplicativo: 2º, 1º e 3º
+function Casa:ano(p, x, y, w, h)
+    local l = D.lidosDoAno(); p:caixa(x, y, w, h, { r = 18, traco = 2, cor = T.CLARO }); p:txt(x + 18, y + 29, "Lidos em " .. os.date("%Y"), "I7", 15.5)
+    if #l > 0 then p:ico("right", x + w - 28, y + 14, 18); p:zona(x, y, w, h, function() M.st = "lido"; M.gen = nil; M.aut = nil; M.foco = 1; M.pag.estante = 1; B.aj("vista", "grade"); self:vai("estante") end) end
+    p:txt(x + 18, y + 92, tostring(#l), "I7", #l > 99 and 36 or 46); p:txt(x + 18, y + 116, #l == 1 and "livro" or "livros", "I4", 15)
+    local top = {}; for i = 1, math.min(3, #l) do if (V(l[i].nota) or 0) > 0 then top[#top + 1] = l[i] end end
+    if #top == 0 then return p:par(x + 100, y + 58, w - 116, #l > 0 and "Dê uma nota aos livros que terminou para montar o seu pódio." or "Ao terminar um livro e dar uma nota, ele aparece aqui.", "I4", 14.5, { cor = T.CINZA, linhas = 5, lh = .36 }) end
+    local ordem = #top == 3 and { 2, 1, 3 } or #top == 2 and { 1, 2 } or { 1 }; local meio, base = x + 176, y + 141
+    for i, n in ipairs(ordem) do local b = top[n]; local W = n == 1 and 62 or 48; local cx = meio + (i - (#ordem + 1) / 2) * 59; capa(p, b.id, cx - W / 2, base - W * 1.5, W, function() self:ficha(b.id) end)
+        p:caixa(cx - 11, base - 10, 22, 22, { r = 11, fundo = T.BRANCO, traco = 2 }); p:txt(cx, base + 5.5, tostring(n), "I7", 13, { al = "c" }); local s = B.notaTxt(b.nota); local L = p:largura(s, "I6", 13); p:ico("star", cx - L / 2 - 8, base + 15, 12); p:txt(cx + 7, base + 26, s, "I6", 13, { al = "c" }) end
 end
 function K.anel(p, cx, cy, r, v)
     local X, Y, a, b = T.px(cx), T.px(cy), T.px(r), T.px(r - 9); v = math.max(0, math.min(1, v)); local cinza, preto = T.cor(0xD0), T.PRETO
@@ -315,11 +327,12 @@ function K.qr(p, s, x, y, w) local q = require("ui/widget/qrwidget"):new{ text =
 -- ---------- Ajustes ----------
 function Casa:p_ajustes(p)
     self:topo(p, "Ajustes"); local y = 70; local v = A.versao().v
-    local function l(a, b, f) p:ret(24, y, 552, 1); p:txt(24, y + 33, a, "I6", 16.5, { max = 380 }); if b then p:txt(f and 552 or 576, y + 33, b, "I4", 15.5, { al = "r", max = 260, cor = T.CINZA }) end if f then p:ico("right", 556, y + 16, 20); p:zona(24, y, 552, 52, f) end y = y + 52 end
+    local function l(a, b, f) p:ret(24, y, 552, 1); p:txt(24, y + 30, a, "I6", 16, { max = 380 }); if b then p:txt(f and 552 or 576, y + 30, b, "I4", 15, { al = "r", max = 260, cor = T.CINZA }) end if f then p:ico("right", 556, y + 14, 20); p:zona(24, y, 552, 48, f) end y = y + 48 end
     if K.nova then p:caixa(24, y, 552, 96, { r = 18, traco = 2, cor = T.CLARO }); p:txt(42, y + 32, "Atualização disponível" .. (K.nova.versao and ": " .. K.nova.versao or ""), "I7", 17); p:txt(42, y + 58, K.nova.nota, "I4", 15, { max = 330 }); p:txt(42, y + 80, "Seus livros e marcações continuam como estão.", "I4", 14, { max = 330, cor = T.CINZA }); p:bot(420, y + 28, 138, 40, "Atualizar", function() K.instala() end, { cheio = true }); y = y + 112 end
     local md = B.aj("atualizar") or "avisar"; local MD = { avisar = "Avisar antes", sozinho = "Atualizar sozinho", nunca = "Desligado" }
     l("Google Drive", G.ligado() and (G.conta() or "Conectado") or "Entrar", function() self:abre{ t = "drive" } end)
     l("Meta de leitura", (function() local m = D.metas(); return m[m.u] .. (m.u == "pag" and " páginas" or " minutos") .. " por dia" end)(), function() self:meta() end)
+    l("Tela de descanso", (function() for _, x in ipairs(Desc.MODOS) do if x[1] == Desc.modo() then return x[2] end end end)(), function() self:abre{ t = "descanso" } end)
     l("Abrir junto com o KOReader", B.aj("inicio") ~= false and "Sim" or "Não", function() B.aj("inicio", B.aj("inicio") == false); self:refaz() end)
     l("Atualizações pelo GitHub", MD[md], function() local m = {}; for _, k in ipairs{ "avisar", "sozinho", "nunca" } do m[#m + 1] = { MD[k], function() B.aj("atualizar", k); self:refaz() end, md == k } end menu("Quando houver uma versão nova", m) end)
     l("Letra dos menus", B.aj("letra") or "Inter", function() local m = {}; for _, n in ipairs{ "Inter", "Amazon Ember", "Atkinson", "Lexend" } do if T.arquivo(n) then m[#m + 1] = { n, function() B.aj("letra", n); T.menu(n); self:refaz() end, (B.aj("letra") or "Inter") == n } end end menu("Letra dos menus", m) end)
@@ -329,6 +342,20 @@ function Casa:p_ajustes(p)
     if Device:hasFrontlight() then l("Luz da tela", nil, function() UIManager:broadcastEvent(Event:new("ShowFlDialog")) end) end
     l("Sair para o KOReader", nil, function() K.sai() end); p:ret(24, y, 552, 1)
     p:par(24, y + 14, 552, "Para voltar ao Livros depois de sair, abra o menu do KOReader, na aba da lupa, e toque em Livros.", "I4", 15, { cor = T.CINZA })
+end
+
+-- ---------- Tela de descanso ----------
+function Casa:p_descanso(p, t)
+    self:topo(p, "Tela de descanso"); p:txt(24, 84, "O que aparece quando o Kindle dorme com o KOReader aberto.", "I4", 15.5, { cor = T.CINZA, max = 552 })
+    local id, modo = Desc.livro(), Desc.modo(); local ch = tostring(id) .. T.escala() .. tostring(B.aj("descansoMarcas")); if t.ch ~= ch then t.ch = ch; t.mini = {}; for i, m in ipairs(Desc.MODOS) do t.mini[i] = Desc.miniatura(m[1], id, 158) end end
+    local hm = 158 * T.altura() / 600; local hc = hm + 86
+    for i, m in ipairs(Desc.MODOS) do local x = 24 + (i - 1) * 189; local on = m[1] == modo; p:caixa(x, 106, 174, hc, { r = 16, traco = on and 4 or 2, cor = on and T.PRETO or T.CLARO }); local g = t.mini[i]; if g then local X, Y = T.px(x + 8), T.px(115); p.bb:blitFrom(g, X, Y, 0, 0, g:getWidth(), g:getHeight()); p.bb:paintBorder(X, Y, g:getWidth(), g:getHeight(), 1, T.CLARO) end
+        p:txt(x + 87, 106 + hm + 38, m[2], "I7", 15.5, { al = "c" }); p:txt(x + 87, 106 + hm + 58, m[3], "I4", 13, { al = "c", max = 160, cor = T.CINZA }); if on then p:caixa(x + 144, 94, 28, 28, { r = 14, fundo = T.PRETO }); p:ico("check", x + 149, 99, 18, true) end
+        p:zona(x, 100, 174, hc + 6, function() if not on then B.aj("descanso", m[1]); self:refaz() end end) end
+    local y = 106 + hc + 22; local mk, sem = B.aj("descansoMarcas") ~= false, B.aj("descansoSem") ~= "ko"
+    for _, q in ipairs{ { "Mostrar as últimas marcações", mk and "Sim" or "Não", function() B.aj("descansoMarcas", not mk); self:refaz() end }, { "Quando não houver livro aberto", sem and "Último lido" or "Tela do KOReader", function() B.aj("descansoSem", sem and "ko" or "ultimo"); self:refaz() end } } do p:ret(24, y, 552, 1); p:txt(24, y + 31, q[1], "I6", 16, { max = 370 }); p:txt(552, y + 31, q[2], "I4", 15, { al = "r", max = 200, cor = T.CINZA }); p:ico("right", 556, y + 15, 20); p:zona(24, y, 552, 50, q[3]); y = y + 50 end
+    p:ret(24, y, 552, 1); if id and modo ~= "ko" then p:bot(24, y + 18, 170, 40, "Ver como fica", function() Desc.previa(modo, id) end, { cheio = true }); y = y + 58 end
+    p:par(24, y + 16, 552, not Desc.pode() and "Este Kindle tem os anúncios da Amazon na tela de bloqueio, e o KOReader não consegue trocar essa tela. A escolha fica guardada, mas só vale sem os anúncios." or "As marcações ficam visíveis para quem pegar o Kindle. O tempo, os dias e o ritmo de cada livro começaram a ser contados na versão 1.2.0.", "I4", 14.5, { cor = T.CINZA })
 end
 
 -- ---------- painel e notificações ----------

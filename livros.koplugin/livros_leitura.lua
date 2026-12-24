@@ -28,6 +28,7 @@ local E = {}
 local r -- o livro aberto agora: { id, ui, mapa, postas, … }
 S.noLivro = function(id) return r ~= nil and r.id == id end
 function E.lendo() return r ~= nil end
+function E.aberto() return r and r.id end
 
 function E.diz(t, s) UIManager:show(InfoMessage:new{ text = t, timeout = s }) end
 local function espera(t) local m = InfoMessage:new{ text = t, dismissable = false }; UIManager:show(m); UIManager:forceRePaint(); return m end
@@ -130,7 +131,7 @@ local function salvaLogo() if r and not r.vai then r.vai = true; UIManager:sched
 
 function E.virou()
     if not r or not r.pronto then return end
-    local t = os.time(); if r.t then D.contaMinutos(math.min(t - r.t, 180) / 60) end r.t = t
+    local t = os.time(); if r.t then D.contaMinutos(math.min(t - r.t, 180) / 60, r.id) end r.t = t
     if r.primeira then r.primeira = nil; D.livros[r.id].livro.opened = B.agora(); return end
     local ok, a, z = pcall(lugar); if not ok then return logger.warn("Livros: lugar", tostring(a)) end
     if a then
@@ -181,11 +182,11 @@ function E.liga(ui)
     ui:registerTouchZones{ { id = "livros_painel", ges = "swipe", screen_zone = { ratio_x = 0, ratio_y = 0, ratio_w = 1, ratio_h = .125 }, overrides = { "readermenu_ext_swipe", "readermenu_swipe", "rolling_swipe", "paging_swipe" }, handler = function(g) if g.direction ~= "south" then return end E.painel(); return true end } }
     r.pronto = true; if ui.view.footer then rodape(ui.view.footer) end return true
 end
-function E.fecha() if not r then return end if r.conta then UIManager:unschedule(r.conta) end if r.t then D.contaMinutos(math.min(os.time() - r.t, 180) / 60) end E.guarda(); r = nil; E.voltar = true end
+function E.fecha() if not r then return end if r.conta then UIManager:unschedule(r.conta) end if r.t then D.contaMinutos(math.min(os.time() - r.t, 180) / 60, r.id) end E.guarda(); r = nil; E.voltar = true end
 function E.anotou() if r and r.pronto then UIManager:setDirty(nil, "ui"); salvaLogo() end end
 function E.dormiu()
     if not r then return end
-    E.guarda(); r.t = nil
+    if r.t then D.contaMinutos(math.min(os.time() - r.t, 180) / 60, r.id) end E.guarda(); r.t = nil
     if G.ligado() and E.conectado() and B.aj("auto") ~= false then local a = R.espera; R.espera = 4; local id = r.id; local x = r; r = nil; local ok, e = pcall(S.empurra, id); r = x; R.espera = a; R.fecha(); if not ok then logger.info("Livros: fica para depois", tostring(e)) end end
 end
 function E.acordou() if r then r.t = os.time() end end

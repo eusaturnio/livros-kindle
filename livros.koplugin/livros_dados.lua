@@ -1,6 +1,7 @@
 --[[ Livros no Kindle: o que está guardado neste aparelho.
      dados/ID.json     marcações, notas, ponto da leitura e ficha de cada livro (o mesmo conteúdo do Drive)
      bases/ID.json     como o arquivo estava na última conversa com o Drive
+     dados/_ritmo.json tempo, dias e páginas da leitura atual de cada livro; fica só neste Kindle
      dados/_bib.json   pastas, metas, dias de leitura e o que foi excluído ]]
 local lfs = require("libs/libkoreader-lfs")
 local logger = require("logger")
@@ -21,6 +22,7 @@ function D.carrega()
     D.bib = B.leJson(arq("dados", "_bib")) or B.objeto{ apagados = B.objeto{}, pastas = B.lista{}, metas = B.nulo, cores = B.nulo, dias = B.objeto{} }
     D.recs = B.leJson(B.dir .. "/recs.json") or B.objeto{}
     local p = B.leJson(arq("dados", "_pg")); D.pg = p and p.dia == B.dia() and p or B.objeto{ dia = B.dia(), l = B.objeto{} }
+    D.rit = B.leJson(arq("dados", "_ritmo")) or B.objeto{}
 end
 function D.salva(id) B.gravaJson(arq("dados", id), D.livros[id]) end
 function D.salvaBib() B.gravaJson(arq("dados", "_bib"), D.bib) end
@@ -30,7 +32,7 @@ function D.base(id, v)
     if v == B.nulo then os.remove(arq("bases", id)) else B.gravaJson(arq("bases", id), v) end
 end
 function D.tira(id)
-    D.livros[id] = nil; os.remove(arq("dados", id)); D.base(id, B.nulo); D.recs["b:" .. id] = nil; D.recs["c:" .. id] = nil
+    D.livros[id] = nil; if D.rit then D.rit[id] = nil end os.remove(arq("dados", id)); D.base(id, B.nulo); D.recs["b:" .. id] = nil; D.recs["c:" .. id] = nil
     D.descarta(id); os.remove(B.dir .. "/capas/" .. id .. ".img"); os.remove(B.dir .. "/capas/" .. id .. ".json")
     for n in lfs.dir(B.dir .. "/capas") do if n:sub(1, #id + 1) == id .. "@" then os.remove(B.dir .. "/capas/" .. n) end end
 end
@@ -38,7 +40,7 @@ end
 function D.descarta(id) B.apagaPasta(B.dir .. "/leitura/" .. id); B.apagaPasta(B.dir .. "/textos/" .. id) end
 function D.zera()
     for id in pairs(D.livros) do D.tira(id) end
-    os.remove(arq("dados", "_bib")); os.remove(arq("bases", "_l")); os.remove(B.dir .. "/recs.json"); D.carrega()
+    os.remove(arq("dados", "_bib")); os.remove(arq("dados", "_ritmo")); os.remove(arq("bases", "_l")); os.remove(B.dir .. "/recs.json"); D.carrega()
 end
 function D.pronto(id) local i = B.leJson(B.dir .. "/textos/" .. id .. "/info.json"); if i and i.arquivo and B.existe(B.dir .. "/leitura/" .. id .. "/" .. i.arquivo) then return i end end
 
@@ -83,23 +85,35 @@ local function hoje()
     if not D.bib.dias[k] then D.bib.dias[k] = B.objeto{ min = 0, n = 0 } end
     return D.bib.dias[k]
 end
-function D.contaMinutos(m) if m > 0 then local d = hoje(); d.min = math.floor(((V(d.min) or 0) + m) * 4 + .5) / 4; D.metaOk() end end
+-- leitura atual de um livro: primeiro dia, minutos e páginas de cada dia
+local function rit(id) local r = D.rit[id]; if not r then r = B.objeto{ de = B.dia(), min = 0, dias = B.objeto{} }; D.rit[id] = r end return r end
+local function diaN(k) local y, m, d = k:match("(%d+)-(%d+)-(%d+)"); return math.floor(os.time{ year = y, month = m, day = d, hour = 12 } / 86400) end
+function D.ritmo(id)
+    local r = D.rit[id]; local hj = B.dia(); local o = { min = 0, hoje = D.pg.dia == hj and #(D.pg.l[id] or {}) or 0 }; if not r then return o end
+    o.min = V(r.min) or 0; o.dias = math.max(1, diaN(hj) - diaN(r.de) + 1)
+    -- páginas por dia das últimas duas semanas, contando os dias sem leitura
+    local jan, s = math.min(14, o.dias), 0; for k, n in pairs(r.dias) do if diaN(hj) - diaN(k) < jan then s = s + n end end; if s > 0 then o.porDia = s / jan end
+    return o
+end
+function D.contaMinutos(m, id) if m > 0 and id then local r = rit(id); r.min = (V(r.min) or 0) + m end if m > 0 then local d = hoje(); d.min = math.floor(((V(d.min) or 0) + m) * 4 + .5) / 4; D.metaOk() end end
 -- reler a mesma página no mesmo dia não conta de novo
 function D.contaPaginas(id, de, ate)
     local d = hoje(); local l = D.pg.l[id]; if not l then l = B.lista{}; D.pg.l[id] = l end
     local tem = {}; for _, x in ipairs(l) do tem[x] = true end
     for n = de, ate do if not tem[n] then l[#l + 1] = n; d.n = (V(d.n) or 0) + 1 end end
+    local r = rit(id); r.dias[B.dia()] = #l
     return D.metaOk()
 end
 function D.metaOk() local d, m = hoje(), D.metas(); if V(d.ok) or D.lido(B.dia()) < m[m.u] then return false end d.ok = 1; return true end
-function D.salvaDias() D.salvaBib(); B.gravaJson(arq("dados", "_pg"), D.pg) end
-function D.lidosNoAno()
-    local y, n = os.date("%Y"), 0
-    for _, d in pairs(D.livros) do for _, t in ipairs(d.livro.reads or {}) do if os.date("%Y", math.floor(t / 1000)) == y then n = n + 1; break end end end
-    return n
+function D.salvaDias() D.salvaBib(); B.gravaJson(arq("dados", "_pg"), D.pg); B.gravaJson(arq("dados", "_ritmo"), D.rit) end
+-- terminados neste ano; os de melhor nota primeiro e, no empate, o terminado por último
+function D.lidosDoAno()
+    local y, l = os.date("%Y"), {}; for _, d in pairs(D.livros) do local u = 0; for _, t in ipairs(d.livro.reads or {}) do if os.date("%Y", math.floor(t / 1000)) == y then u = math.max(u, t) end end if u > 0 then l[#l + 1] = { b = d.livro, u = u } end end
+    table.sort(l, function(a, c) local x, z = V(a.b.nota) or 0, V(c.b.nota) or 0; if x ~= z then return x > z end if a.u ~= c.u then return a.u > c.u end return a.b.id < c.b.id end)
+    local o = {}; for i, x in ipairs(l) do o[i] = x.b end return o
 end
 function D.termina(b, nota)
-    if nota then b.nota = nota end
+    if nota then b.nota = nota end; D.rit[b.id] = nil; B.gravaJson(arq("dados", "_ritmo"), D.rit)
     b.done = true; b.started = false; b.reads = b.reads or B.lista{}; b.reads[#b.reads + 1] = B.agora(); b.pos = 0; b.fim = 0; b.opened = B.agora()
     local p = B.lista{}; for _, x in ipairs(b.pastas or {}) do if x ~= "quero" then p[#p + 1] = x end end b.pastas = p
 end

@@ -77,10 +77,11 @@ end
 
 local ARQ = { I4 = "Inter-Regular", I5 = "Inter-Medium", I6 = "Inter-SemiBold", I7 = "Inter-Bold", L4 = "Literata-Regular", L7 = "Literata-Bold", R4 = "Lora-Regular", A4 = "Atkinson-Regular" }
 local SOBE = ("../"):rep(24)
-function T.escala() return Screen:getWidth() / 600 end
+-- medida: { largura, altura } de uma imagem que não é a da tela de agora
+function T.escala() return (T.medida and T.medida[1] or Screen:getWidth()) / 600 end
 local function px(n) return math.floor(n * T.escala() + .5) end
 T.px = px
-function T.altura() return Screen:getHeight() / T.escala() end
+function T.altura() return (T.medida and T.medida[2] or Screen:getHeight()) / T.escala() end
 -- f: uma das letras das telas (I4, L7…) ou o caminho de um arquivo
 local MENU -- a letra das telas, quando não é a Inter
 function T.menu(nome) MENU = nil; local a = nome and nome ~= "Inter" and T.arquivo(nome); if a then local n = T.arquivo(nome, true) or a; MENU = { I4 = a, I5 = a, I6 = n, I7 = n } end end

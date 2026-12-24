@@ -109,10 +109,10 @@ local function rodada()
         D.salvaBib(); if #lj == 1 then D.base("_l", ult) end
         D.recs["l"] = B.objeto{ id = lj[1].id, rev = lj[1].headRevisionId, varios = #lj > 1 or nil }; D.salvaRecs()
     end
-    local fora = D.bib.apagados or {}
+    local fora, unidos = D.bib.apagados or {}, {}
     for id, d in pairs(D.livros) do
         if fora[id] and not (S.noLivro and S.noLivro(id)) then
-            local b = D.base(id); if b and S.miolo(b) ~= S.miolo(d) then B.pasta(B.dir .. "/excluidos"); B.gravaJson(B.dir .. "/excluidos/" .. id .. ".json", d) end
+            local b = D.base(id); if b and S.miolo(b) ~= S.miolo(d) then B.pasta(B.dir .. "/excluidos"); B.gravaJson(B.dir .. "/excluidos/" .. id .. ".json", d); local j = V(fora[id].junto); if type(j) == "string" then unidos[#unidos + 1] = { j, B.copia(d.livro), D.rit[id] } end end
             D.tira(id); D.salvaRecs()
         end
     end
@@ -137,6 +137,8 @@ local function rodada()
             if S.aoReceber and (i <= 12 or i % 6 == 0) then S.aoReceber() end
         end
     end
+
+    for _, u in ipairs(unidos) do local d = D.livros[u[1]]; if d and not (S.noLivro and S.noLivro(u[1])) and d.livro.kind == u[2].kind and B.igual(d.livro.len, u[2].len) and B.igual(d.livro.n, u[2].n) then d.livro = J.funde(d.livro, u[2]); D.salva(u[1]); if u[3] and not D.rit[u[1]] then D.rit[u[1]] = u[3]; D.salvaDias() end end end
 
     -- 3. enviar o que mudou aqui
     if #lj == 1 then

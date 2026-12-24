@@ -38,6 +38,14 @@ Com um livro aberto, toque no meio da página e depois em **Aa**. A página muda
 
 A letra dos menus muda em **Ajustes › Letra dos menus**.
 
+## Lidos no ano
+
+No Início, ao lado da meta, ficam os livros terminados no ano e as suas três melhores notas. Tocar em uma capa abre a aba do livro; tocar no resto do quadro abre a Estante com os lidos.
+
+## Tela de descanso
+
+Em **Ajustes › Tela de descanso** você escolhe o que aparece quando o Kindle dorme com o KOReader aberto: a capa do livro atual, as estatísticas da leitura com as duas últimas marcações, ou a tela do próprio KOReader. O tempo, os dias e o ritmo de cada livro são contados a partir da versão 1.2.0 e ficam só neste Kindle. Em aparelhos com os anúncios da Amazon, o KOReader não controla essa tela.
+
 ## Painel e notificações
 
 Deslize do alto da tela para baixo, nas telas ou na leitura. Ali ficam Wi‑Fi, sincronizar, modo escuro, limpar a tela, dormir, ajustes, brilho e os avisos: livros novos, leitura em outro aparelho, meta batida, atualização disponível e problemas com o Drive. Na leitura, o menu do KOReader continua no toque no alto da página e nos três pontos.
@@ -55,6 +63,7 @@ A troca só acontece depois que todos os arquivos chegaram e foram conferidos. S
 - O Kindle lê os mesmos arquivos da pasta `Livros` do Drive e só grava em dois tipos que já existem: `Dados/Título.json` e `Dados/biblioteca.json`. Ele nunca cria, renomeia ou apaga nada no Drive.
 - Adicionar e excluir livros é no aplicativo, no celular ou no computador. **Tirar do Kindle** apaga só o arquivo daqui.
 - As regras para juntar mudanças de dois aparelhos são as de `js/nuvem.js` do Livros.
+- Quando o aplicativo une dois livros iguais, o que você leu e marcou aqui na cópia que saiu passa para a que ficou.
 - As fichas e as capas vêm primeiro. O livro inteiro só é baixado quando você abre.
 - Fitas adesivas e desenhos à mão não aparecem no Kindle, mas continuam guardados.
 
@@ -70,6 +79,7 @@ Se mudar o formato dos arquivos no aplicativo, mude aqui também.
 | `livros_tela.lua`, `livros_capa.lua` | Desenho, capas e estante em 3D |
 | `livros_leitura.lua` | Abrir o livro, controles e janela de marcar |
 | `livros_letra.lua` | Letra da leitura e janela Aa |
+| `livros_descanso.lua` | Tela de descanso |
 | `livros_avisos.lua` | Painel do alto e notificações |
 | `livros_livro.lua` | Texto do aplicativo → EPUB, e posição ↔ página |
 | `livros_sinc.lua`, `livros_junta.lua` | Sincronização e junção |
