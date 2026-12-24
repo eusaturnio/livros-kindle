@@ -1,0 +1,10 @@
+local X = dofile("/home/claude/livros-kindle/testes/comum.lua"); local K, B, D, G, S = require("livros_casa"), require("livros_base"), require("livros_dados"), require("livros_google"), require("livros_sinc")
+X.roda(function()
+    X.espera(1); X.diz("casa", K.casa ~= nil); X.fechaAvisos(); X.foto("00-boas-vindas"); X.toca(300, 422); X.espera(1.5); X.foto("01-google")
+    os.execute([[curl -s -d '{"aprovado":true}' localhost:9080/_estado >/dev/null]]); for _ = 1, 20 do X.espera(.5); if S.st == "ok" then break end end
+    X.diz("sincronizou", S.st, S.passo, #D.todos()); X.espera(.5); X.fechaAvisos(); X.foto("02-inicio")
+    X.toca(180, 780); X.foto("03-estante"); X.toca(553, 80); X.foto("04-grade"); X.toca(300, 780); X.foto("05-quero"); X.toca(420, 780); X.foto("06-autores")
+    X.toca(540, 780); K.M.q = "ana"; K.casa:procura(); X.espera(.2); X.foto("07-buscar"); X.toca(60, 780); X.toca(80, 150); X.foto("08-aba")
+    K.casa:abre{ t = "info", id = K.M.pilha[1].id }; X.espera(.2); X.foto("09-info"); K.casa:volta(); K.casa:abre{ t = "marcas", id = K.M.pilha[1].id }; X.espera(.2); X.foto("10-marcas"); K.casa:volta(); K.casa:volta()
+    K.casa:abre{ t = "drive" }; X.espera(.2); X.foto("11-drive"); K.casa:volta(); K.casa:abre{ t = "ajustes" }; X.espera(.2); X.foto("12-ajustes"); K.casa:volta()
+end)

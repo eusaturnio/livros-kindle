@@ -1,0 +1,9 @@
+# Testes
+
+Rodam no Linux, com o KOReader de computador em `/home/claude/ko/VERSAO/lib/koreader`, o Livros servido em `localhost:8123` e o Drive de mentira (`drive_falso.py`). Os caminhos estão nos arquivos.
+
+- `casos.py` e `junta.lua`: 9.000 situações ao acaso, comparadas com o código do aplicativo.
+- `prepara.py` e `t_mapa.lua`: posições e trechos de texto, comparados com o aplicativo.
+- `t_ler.lua` e `t_app.py`: leitura, marcação e volta ao aplicativo.
+- `t_pdf.lua`, `t_dois.lua`: PDF, quadrinhos, conflitos, quedas e acesso vencido.
+- `atualiza.sh`: atualização normal, corrompida, que não abre e que trava.

@@ -1,0 +1,63 @@
+# Livros no Kindle
+
+O [Livros](https://github.com/eusaturnio/livros) dentro do Kindle, como plugin do [KOReader](https://github.com/koreader/koreader). A estante, o ponto da leitura, as marcações, as notas e as metas são os mesmos do aplicativo, pelo Google Drive.
+
+![Início, estante, aba do livro e marcações](imagens/telas.png)
+
+## Instalar
+
+Precisa de um Kindle com jailbreak e KOReader de abril de 2025 ou mais novo (testado nas versões 2025.04 e 2026.07.1).
+
+1. Baixe este repositório em **Code › Download ZIP** e abra o arquivo no computador.
+2. Ligue o Kindle pelo cabo e copie a pasta `livros.koplugin` inteira para `koreader/plugins`.
+3. Desligue o cabo e abra o KOReader. O Livros aparece sozinho.
+
+As próximas versões chegam pelo próprio Kindle.
+
+## Credencial
+
+Para entrar com o Google, o Kindle usa um código que você confirma no celular. O Google só permite isso com uma credencial própria para esse tipo de aparelho, criada uma vez.
+
+1. No computador, abra [console.cloud.google.com/auth/clients](https://console.cloud.google.com/auth/clients) e escolha, no alto, **o mesmo projeto do Folha e do Livros** (o número dele é 21817430219). Em outro projeto o Kindle não enxerga os seus livros.
+2. Toque em **Criar cliente**. Em tipo de aplicativo, escolha **TVs e dispositivos de entrada limitada**. O nome pode ser `Livros Kindle`.
+3. Baixe o arquivo JSON da credencial. O nome começa com `client_secret`.
+4. Em **Público-alvo**, confira o status de publicação. Em **Teste**, o login vence a cada 7 dias; em **Em produção**, ele dura.
+5. Ligue o Kindle pelo cabo e copie o arquivo para `koreader/livros`. Essa pasta aparece depois que o Livros abre pela primeira vez.
+6. No Livros, toque em **Entrar com Google** e siga a tela.
+
+**Não envie esse arquivo para o GitHub.** Ele fica só no Kindle.
+
+## Atualizar
+
+O Livros procura mudanças na pasta `livros.koplugin` da branch `main`, no máximo a cada 6 horas e quando há Wi‑Fi. Em **Ajustes › Atualizações pelo GitHub** dá para escolher entre avisar antes, atualizar sozinho e desligar.
+
+Cada envio à `main` que mexe nessa pasta vira uma atualização, e a primeira linha da mensagem do commit aparece no Kindle como novidade. Ao publicar, mude também o número em `livros.koplugin/versao.lua`.
+
+A troca só acontece depois que todos os arquivos chegaram e foram conferidos. Se a versão nova não abrir, ou derrubar o KOReader logo na primeira vez, a anterior volta sozinha e a defeituosa não é oferecida de novo. Livros, marcações e acesso ficam em `koreader/livros`, fora do plugin.
+
+## Como a sincronização funciona
+
+- O Kindle lê os mesmos arquivos da pasta `Livros` do Drive e só grava em dois tipos que já existem: `Dados/Título.json` e `Dados/biblioteca.json`. Ele nunca cria, renomeia ou apaga nada no Drive.
+- Adicionar e excluir livros é no aplicativo, no celular ou no computador. **Tirar do Kindle** apaga só o arquivo daqui.
+- As regras para juntar mudanças de dois aparelhos são as de `js/nuvem.js` do Livros.
+- As fichas e as capas vêm primeiro. O livro inteiro só é baixado quando você abre.
+- Fitas adesivas e desenhos à mão não aparecem no Kindle, mas continuam guardados.
+
+Se mudar o formato dos arquivos no aplicativo, mude aqui também.
+
+## Arquivos
+
+| Arquivo | Função |
+|---|---|
+| `main.lua` | Entrada; devolve a versão anterior se a nova falhar |
+| `livros_app.lua` | Liga o Livros ao KOReader |
+| `livros_casa.lua` | Telas |
+| `livros_tela.lua`, `livros_capa.lua` | Desenho, capas e estante em 3D |
+| `livros_leitura.lua` | Abrir o livro, controles e janela de marcar |
+| `livros_livro.lua` | Texto do aplicativo → EPUB, e posição ↔ página |
+| `livros_sinc.lua`, `livros_junta.lua` | Sincronização e junção |
+| `livros_google.lua`, `livros_rede.lua` | Entrada com o Google, Drive e rede |
+| `livros_atualiza.lua` | Atualização pelo GitHub |
+| `livros_dados.lua`, `livros_zip.lua`, `livros_base.lua` | Dados deste aparelho |
+
+`ferramentas_recursos.py` refaz as fontes e os ícones a partir do repositório do Livros. `testes/` roda o plugin num KOReader de computador, ligado a um Drive de mentira e ao aplicativo de verdade.

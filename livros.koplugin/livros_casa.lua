@@ -1,0 +1,382 @@
+--[[ Livros no Kindle: as telas. Início, Estante, Quero ler, Autores, Buscar, a aba do livro, informações, marcações, Drive e ajustes. ]]
+local ButtonDialog = require("ui/widget/buttondialog")
+local ConfirmBox = require("ui/widget/confirmbox")
+local Device = require("device")
+local Event = require("ui/event")
+local InputDialog = require("ui/widget/inputdialog")
+local NetworkMgr = require("ui/network/manager")
+local UIManager = require("ui/uimanager")
+local logger = require("logger")
+local A = require("livros_atualiza")
+local B = require("livros_base")
+local C = require("livros_capa")
+local D = require("livros_dados")
+local E = require("livros_leitura")
+local G = require("livros_google")
+local L = require("livros_livro")
+local R = require("livros_rede")
+local S = require("livros_sinc")
+local T = require("livros_tela")
+local V = B.v
+
+local ABAS = { { "inicio", "Início", "home" }, { "estante", "Estante", "shelf" }, { "quero", "Quero ler", "mark" }, { "autores", "Autores", "user" }, { "buscar", "Buscar", "search" } }
+local ORD = { { "recentes", "Adicionados há pouco" }, { "lidos", "Mais lidos por mim" }, { "nota", "Minha nota" }, { "publico", "Nota do público" }, { "titulo", "Título, de A a Z" } }
+-- o que continua como estava quando a tela é reaberta depois da leitura
+local M = { aba = "inicio", pilha = {}, rec = 1, foco = 1, pag = {}, st = "", pasta = "quero", q = "", qk = "tudo" }
+local Casa = T.Janela:extend{ name = "livros_casa" }
+local K = { M = M }
+
+local function autor(b) return V(b.author) or "Autor desconhecido" end
+local function cheia(t) return type(t) == "table" and #t or 0 end
+local function capa(p, id, x, y, w, f, s) C.poe(p, id, x, y, w); if f then p:zona(x, y, w, w * 1.5, f, s) end end
+local function carga() local ok, pw = pcall(function() return Device:getPowerDevice():getCapacity() end); return ok and pw or nil end
+local function pub(b) return V(b.pub) and V(b.pub.avg) end
+local function junta(...) local t = {}; for i = 1, select("#", ...) do local v = select(i, ...); if v then t[#t + 1] = v end end return table.concat(t, " · ") end
+local function campo(titulo, valor, dica, tipo, ok) local d; d = InputDialog:new{ title = titulo, input = valor or "", input_hint = dica, input_type = tipo, buttons = { { { text = "Cancelar", id = "close", callback = function() UIManager:close(d) end }, { text = "OK", is_enter_default = true, callback = function() local v = d:getInputText(); UIManager:close(d); ok(v) end } } } }; UIManager:show(d); d:onShowKeyboard() end
+local function menu(titulo, l) -- l: { { texto, função, marcado } }
+    local d, bs = nil, {}; for _, x in ipairs(l) do if x then bs[#bs + 1] = { { text = (x[3] and "✓ " or "") .. x[1], align = "left", callback = function() UIManager:close(d); x[2]() end } } end end
+    d = ButtonDialog:new{ title = titulo, title_align = "center", buttons = bs }; UIManager:show(d)
+end
+
+-- ---------- movimento ----------
+function Casa:vai(aba) M.pilha = {}; M.aba = aba; self:refaz("partial") end
+function Casa:abre(t) M.pilha[#M.pilha + 1] = t; self:refaz("partial") end
+function Casa:volta() if #M.pilha > 0 then local t = table.remove(M.pilha); if t.fechar then t.fechar() end self:refaz("partial") elseif M.aba ~= "inicio" then self:vai("inicio") end end
+function Casa:ficha(id) for _, t in ipairs(M.pilha) do if t.t == "ficha" then t.id = id; while M.pilha[#M.pilha] ~= t do table.remove(M.pilha) end return self:refaz("partial") end end self:abre{ t = "ficha", id = id, lista = self.lista } end
+function Casa:pg(k, n, poe) local a = math.max(1, math.min(n, M.pag[k] or 1)); M.pag[k] = a; self.lado = n > 1 and function(s, d) local x = a + d; if x >= 1 and x <= n then M.pag[k] = x; s:refaz("partial") end end or nil; return a, function(x) M.pag[k] = x; self:refaz("partial") end end
+function Casa:desenha(p)
+    self.H = T.altura(); self.lado = nil; self.vertical = nil; local t = M.pilha[#M.pilha]
+    if t and t.id and not D.livros[t.id] then M.pilha = {}; t = nil end
+    if t then return self["p_" .. t.t](self, p, t) end
+    self["a_" .. M.aba](self, p); self:nav(p)
+end
+function Casa:nav(p)
+    local y = self.H - 54; self.fundo = y; p:ret(0, y, 600, 1)
+    for i, a in ipairs(ABAS) do local x = 30 + (i - 1) * 114; local on = a[1] == M.aba; if on then p:caixa(x, y + 4, 84, 46, { r = 12, fundo = T.cor(0xDC) }) end
+        p:ico(a[3], x + 31, y + 7, 22); p:txt(x + 42, y + 43, a[2], on and "I7" or "I5", 14, { al = "c" }); p:zona((i - 1) * 120, y, 120, 54, function() if on then M.pag[M.aba] = 1; M.rec = 1; self:refaz() else self:vai(a[1]) end end) end
+end
+function Casa:relogio() if S.rodando and S.passo ~= "" then return S.passo end local c = carga(); return os.date("%H:%M") .. (c and " · " .. c .. "%" or "") end
+function Casa:cab(p, t, ...)
+    p:txt(24, 43, t, "I7", 33); local bs = { ... }; local x = 584 - #bs * 50
+    p:txt(#bs > 0 and x - 8 or 576, 38, self:relogio(), "I5", 15, { al = "r", max = 300 })
+    for i, b in ipairs(bs) do p:botIco(b[1], x + (i - 1) * 50 + 2, 8, b[2]); if b[3] then p:caixa(x + (i - 1) * 50 + 32, 14, 12, 12, { r = 6, fundo = T.PRETO }) end end
+end
+function Casa:topo(p, t, ...) p:botIco("left", 12, 10, function() self:volta() end); p:txt(66, 42, t, "I7", 23, { max = 420 }); for i, b in ipairs{ ... } do p:botIco(b[1], 588 - i * 50, 10, b[2]) end end
+local function vazio(p, y, t, d) p:txt(300, y, t, "I7", 21, { al = "c" }); p:par(70, y + 16, 460, d, "I4", 16, { al = "center", cor = T.CINZA }) end
+function Casa:semLivros(p)
+    if G.ligado() then vazio(p, 300, "Sua estante está vazia", S.rodando and "Recebendo os seus livros do Google Drive…" or "Ainda não há livros no seu Google Drive. Adicione-os no aplicativo Livros, no celular ou no computador, e sincronize.")
+        if not S.rodando then p:bot(200, 400, 200, 44, "Sincronizar", function() K.sinc(true) end, { cheio = true }) end
+    else vazio(p, 300, "Boas-vindas ao Livros", "Entre com a conta Google que você usa no aplicativo. Seus livros, marcações e o ponto da leitura aparecem aqui."); p:bot(190, 400, 220, 44, "Entrar com Google", function() self:abre{ t = "google" } end, { cheio = true }) end
+end
+
+-- ---------- Início ----------
+function Casa:a_inicio(p)
+    local pede = S.st == "entrar" or S.st == "conta" or S.st == "erro" or not G.ligado() and next(D.livros) ~= nil
+    self:cab(p, "Início", { "nuvem", function() self:abre{ t = "drive" } end, pede }, { "gear", function() self:abre{ t = "ajustes" } end, K.nova ~= nil }); if not next(D.livros) then return self:semLivros(p) end
+    local todos, b = D.todos(), nil; for _, x in ipairs(todos) do if D.situacao(x) == "lendo" and (not b or (V(x.opened) or 0) > (V(b.opened) or 0)) then b = x end end
+    self.lista = {}; for i, x in ipairs(todos) do self.lista[i] = x.id end
+    local y = 64; local alt
+    if b then
+        local id = b.id; local sin = V(b.desc); alt = sin and 245 or 168
+        p:caixa(24, y, 552, alt, { r = 18, traco = 2, cor = T.CLARO }); capa(p, id, 42, y + 16, 92, function() self:ficha(id) end)
+        p:txt(152, y + 30, "Lendo", "I6", 14, { cor = T.CINZA }); p:txt(152, y + 57, b.title, "L7", 23, { max = 406 }); p:txt(152, y + 77, autor(b), "I4", 15.5, { max = 406 }); p:zona(152, y + 16, 406, 70, function() self:ficha(id) end)
+        p:barra(152, y + 96, 406, D.pct(b)); local c = D.conta(b)
+        p:txt(152, y + 141, c > 0 and D.pct(b) .. "%, página " .. B.num(D.paginaDe(b, V(b.pos) or 0)) .. " de " .. B.num(c) or "Lendo", "I5", 15, { max = 280 }); p:bot(442, y + 116, 116, 38, D.fisico(b) and "Atualizar" or "Continuar", function() self:le(id) end, { cheio = true })
+        if sin then p:par(42, y + 168, 516, (sin:gsub("%s+", " ")), "L4", 15.5, { linhas = 3, lh = .4 }) end
+    else alt = 92; p:caixa(24, y, 552, alt, { r = 18, traco = 2, cor = T.CLARO }); p:txt(42, y + 38, "Lendo", "I7", 18); p:txt(42, y + 64, "Nenhum livro aberto agora. Toque em uma capa para começar.", "I4", 15, { cor = T.CINZA, max = 516 }) end
+    local ym = self.H - 54 - 18 - 119; local topo = y + alt
+    -- recentes: seis por vez, até doze; deslizar troca o grupo
+    local n = math.min(12, #todos); local gs = math.ceil(n / 6); M.rec = math.max(1, math.min(gs, M.rec)); local yr = topo + math.max(12, (ym - topo - 172) / 2)
+    p:txt(24, yr + 14, "Adicionados recentemente", "I7", 18); if gs > 1 then for i = 1, gs do p:caixa(576 - (gs - i) * 16 - 9, yr + 4, 9, 9, { r = 4.5, fundo = i == M.rec and T.PRETO or T.cor(0xBB) }) end end
+    for i = 1, 6 do local x = todos[(M.rec - 1) * 6 + i]; if x and (M.rec - 1) * 6 + i <= n then local X = 24 + (i - 1) * 94.6; capa(p, x.id, X, yr + 28, 78, function() self:ficha(x.id) end); p:txt(X, yr + 165, x.title, "I6", 14, { max = 80 }) end end
+    self:arrasto(0, yr, 600, 175, function(d) local m = M.rec + d; if m >= 1 and m <= gs then M.rec = m; self:refaz() end end)
+    -- metas
+    local m = D.metas(); local g, t = m[m.u], D.lido(B.dia()); p:caixa(24, ym, 552, 119, { r = 18, traco = 2, cor = T.CLARO }); K.anel(p, 82, ym + 59, 36, t / math.max(1, g)); p:txt(82, ym + 67, tostring(t), "I7", 22, { al = "c" })
+    local u1, u2 = m.u == "pag" and "página" or "minuto", m.u == "pag" and "páginas" or "minutos"
+    p:txt(136, ym + 44, "Meta de hoje", "I7", 15.5); p:txt(136, ym + 65, t >= g and "Meta batida!" or (g - t == 1 and "Falta " or "Faltam ") .. B.pl(g - t, u1, u2), "I4", 15); p:txt(136, ym + 86, B.num(D.lidosNoAno()) .. " lidos em " .. os.date("%Y"), "I4", 15)
+    p:zona(24, ym, 280, 119, function() self:meta() end)
+    local dias, mx = {}, g; for i = 6, 0, -1 do local d = os.time() - i * 86400; local v = D.lido(os.date("%Y-%m-%d", d)); dias[#dias + 1] = { v, i == 0 and "hoje" or ({ "dom", "seg", "ter", "qua", "qui", "sex", "sáb" })[tonumber(os.date("%w", d)) + 1] }; mx = math.max(mx, v) end
+    for i, d in ipairs(dias) do local x = 318 + (i - 1) * 35.3; local h = d[1] > 0 and math.max(4, d[1] / mx * 62) or 2; p:caixa(x, ym + 84 - h, 22, h, { r = math.min(4, h / 2), fundo = d[1] >= g and T.PRETO or T.cor(0xAA) }); p:txt(x + 11, ym + 103, d[2], "I4", 14, { al = "c" }) end
+end
+function K.anel(p, cx, cy, r, v)
+    local X, Y, a, b = T.px(cx), T.px(cy), T.px(r), T.px(r - 9); v = math.max(0, math.min(1, v)); local cinza, preto = T.cor(0xD0), T.PRETO
+    for y = -a, a do for x = -a, a do local d = math.sqrt(x * x + y * y); if d <= a + .5 and d >= b - .5 then local g = math.atan2(x, -y) / (2 * math.pi); if g < 0 then g = g + 1 end; local c = g < v and preto or cinza
+        local borda = math.min(a + .5 - d, d - b + .5); if borda < 1 then local t = g < v and 0 or 0xD0; c = T.cor(math.floor(255 - (255 - t) * math.max(0, borda))) end p.bb:setPixel(X + x, Y + y, c) end end end
+end
+function Casa:meta()
+    local m = D.metas(); local function poe(k, v) local n = B.objeto{ u = m.u, pag = m.pag, min = m.min }; n[k] = v; D.bib.metas = n; D.salvaBib(); self:refaz(); K.depois() end
+    menu("Meta de leitura", { { "Contar páginas", function() poe("u", "pag") end, m.u == "pag" }, { "Contar minutos", function() poe("u", "min") end, m.u == "min" }, { "Mudar a meta: " .. m[m.u] .. " por dia", function() campo("Meta por dia", tostring(m[m.u]), nil, "number", function(v) v = tonumber(v); if v and v >= 1 then poe(m.u, math.min(500, math.floor(v))) end end) end } })
+end
+
+-- ---------- Estante ----------
+local function filtra()
+    local o = {}; local f = M
+    for _, b in ipairs(D.todos()) do
+        local ok = true; if f.st == "lendo" or f.st == "lido" then ok = D.situacao(b) == f.st elseif f.st == "baixado" then ok = D.pronto(b.id) ~= nil end
+        if ok and f.gen then ok = false; for _, g in ipairs(b.genres or {}) do if g == f.gen then ok = true end end end
+        if ok and f.aut then ok = autor(b) == f.aut end
+        if ok then o[#o + 1] = b end
+    end
+    local k = B.aj("ordem") or "recentes"; local function v(b) if k == "lidos" then return cheia(b.reads) + (D.situacao(b) == "lendo" and .5 or 0) elseif k == "nota" then return V(b.nota) or 0 elseif k == "publico" then return pub(b) or 0 end return V(b.added) or 0 end
+    table.sort(o, function(a, b) if k == "titulo" then local x, y = B.dobra(a.title), B.dobra(b.title); if x ~= y then return x < y end return a.id < b.id end local x, y = v(a), v(b); if x ~= y then return x > y end x, y = V(a.added) or 0, V(b.added) or 0; if x ~= y then return x > y end return a.id < b.id end)
+    return o
+end
+function Casa:a_estante(p)
+    self:cab(p, "Estante", { "tune", function() self:filtros() end, M.gen ~= nil or M.aut ~= nil }); if not next(D.livros) then return self:semLivros(p) end
+    local x = 24; for _, c in ipairs{ { "", "Todos" }, { "lendo", "Lendo" }, { "lido", "Lidos" }, { "baixado", "Baixados" } } do local on = M.st == c[1] and not M.gen and not M.aut; x = x + 8 + p:chip(x, 64, c[2], on, function() M.st = c[1]; M.gen = nil; M.aut = nil; M.foco = 1; M.pag.estante = 1; self:refaz() end) end
+    local grade = B.aj("vista") == "grade"; p:caixa(484, 64, 92, 34, { r = 17, traco = 2, fundo = T.BRANCO })
+    for i, n in ipairs{ "row", "grid" } do local on = (i == 2) == grade; local X = 484 + (i - 1) * 46; if on then p:caixa(X, 64, 46, 34, { r = 17, fundo = T.PRETO }); p:ret(i == 1 and X + 23 or X, 64, 23, 34) end p:ico(n, X + 12.5, 70.5, 21, on); p:zona(X, 60, 46, 42, function() if not on then B.aj("vista", i == 2 and "grade" or "estante"); self:refaz("partial") end end) end
+    local l = filtra(); self.lista = {}; for i, b in ipairs(l) do self.lista[i] = b.id end; local fim = self.H - 54
+    if M.gen or M.aut then p:txt(24, 122, "Mostrando: " .. (M.aut or M.gen), "I5", 15, { max = 552 }) end; local y0 = (M.gen or M.aut) and 132 or 112
+    if #l == 0 then return vazio(p, 320, "Nenhum livro com esses filtros", "Toque em Todos para ver a estante inteira.") end
+    if grade then
+        local lin = math.max(1, math.floor((fim - y0 - 6 - (#l > 15 and 40 or 0)) / 196)); local por = lin * 5; local n = math.ceil(#l / por); local a, ir = self:pg("estante", n)
+        for i = 1, por do local b = l[(a - 1) * por + i]; if b then local X, Y = 24 + ((i - 1) % 5) * 115, y0 + 8 + math.floor((i - 1) / 5) * 196; capa(p, b.id, X, Y, 92, function() self:ficha(b.id) end, function() self:opcoes(b.id) end); p:txt(X, Y + 160, b.title, "I6", 14, { max = 100 }); p:txt(X, Y + 177, D.status(b), "I4", 14, { cor = T.CINZA, max = 100 }) end end
+        p:pagina(fim - 46, a, n, ir)
+    else
+        M.foco = math.max(1, math.min(#l, M.foco)); local f, b = M.foco, l[M.foco]; local function ir(n) if n >= 1 and n <= #l then M.foco = n; self:refaz() end end
+        local yc = y0 + (fim - y0 - 435 - 60 - 50) / 2; C.cena(p, { l[f - 1] and l[f - 1].id, b.id, l[f + 1] and l[f + 1].id }, 0, yc, 600, 435)
+        p:zona(0, yc, 160, 435, function() ir(f - 1) end); p:zona(440, yc, 160, 435, function() ir(f + 1) end); p:zona(160, yc, 280, 500, function() self:ficha(b.id) end, function() self:opcoes(b.id) end)
+        p:txt(300, yc + 464, b.title, "I7", 23, { al = "c", max = 540 }); p:txt(300, yc + 489, junta(autor(b), (b.genres or {})[1], D.situacao(b) == "lendo" and D.pct(b) .. "% lido" or D.status(b)), "I4", 15.5, { al = "c", max = 540, cor = T.CINZA })
+        p:pagina(fim - 48, f, #l, ir); self.lado = function(_, d) ir(f + d) end
+    end
+end
+function Casa:filtros()
+    local gs, n = {}, {}; for _, b in ipairs(D.todos()) do for _, g in ipairs(b.genres or {}) do if not n[g] then gs[#gs + 1] = g end n[g] = (n[g] or 0) + 1 end end table.sort(gs, function(a, b) if n[a] ~= n[b] then return n[a] > n[b] end return a < b end)
+    menu("Filtrar e ordenar", { { "Ordenar por…", function() local l = {}; for _, o in ipairs(ORD) do l[#l + 1] = { o[2], function() B.aj("ordem", o[1]); M.foco = 1; self:refaz() end, (B.aj("ordem") or "recentes") == o[1] } end menu("Ordenar por", l) end },
+        #gs > 0 and { "Gênero…", function() local l = {}; for i = 1, math.min(12, #gs) do local g = gs[i]; l[i] = { g .. " (" .. n[g] .. ")", function() M.gen = M.gen ~= g and g or nil; M.aut = nil; M.foco = 1; M.pag.estante = 1; self:refaz() end, M.gen == g } end menu("Gênero", l) end }, { "Limpar filtros", function() M.gen, M.aut, M.st = nil, nil, ""; self:refaz() end } })
+end
+
+-- ---------- Quero ler e Autores ----------
+local function linha(self, p, y, id, t, s, f) p:ret(24, y, 552, 1); C.poe(p, id, 24, y + 8, 34); p:txt(74, y + 30, t, "I6", 16, { max = 400 }); p:txt(74, y + 51, s, "I4", 15, { max = 400, cor = T.CINZA }); p:zona(24, y, 552, 68, f) end
+function Casa:a_quero(p)
+    self:cab(p, "Quero ler"); if not next(D.livros) then return self:semLivros(p) end
+    local ps, cont = D.pastas(), {}; for _, x in ipairs(ps) do cont[x.id] = {}; for _, b in ipairs(D.todos()) do if D.temPasta(b, x.id) then table.insert(cont[x.id], b) end end end
+    local gs = math.ceil(#ps / 3); M.pgp = math.max(1, math.min(gs, M.pgp or 1)); local at = ps[1]
+    for _, x in ipairs(ps) do if x.id == M.pasta then at = x end end
+    for i = 1, 3 do local x = ps[(M.pgp - 1) * 3 + i]; if x then
+        local X, on = 24 + (i - 1) * 188, x == at; p:caixa(X, 64, 176, 74, { r = 14, traco = on and 4 or 2 }); local c = cont[x.id]; if c[1] then C.poe(p, c[1].id, X + 15, 75, 34) else p:ico("book", X + 15, 86, 30) end
+        p:txt(X + 60, 98, x.n, "I7", 15, { max = 108 }); p:txt(X + 60, 118, #c > 0 and B.pl(#c, "livro", "livros") or "Vazia", "I4", 14); p:zona(X, 64, 176, 74, function() M.pasta = x.id; M.pag.quero = 1; self:refaz() end) end end
+    self:arrasto(0, 60, 600, 84, function(d) local m = M.pgp + d; if m >= 1 and m <= gs then M.pgp = m; self:refaz() end end)
+    p:txt(24, 176, at.n, "I7", 19); if gs > 1 then p:txt(576, 176, "Deslize as pastas: " .. M.pgp .. " de " .. gs, "I4", 14, { al = "r", cor = T.CINZA }) end
+    local l = cont[at.id]; self.lista = {}; for i, b in ipairs(l) do self.lista[i] = b.id end
+    if #l == 0 then return p:par(24, 196, 552, "Nenhum livro nesta pasta. Na aba de um livro, toque na fita para pôr aqui.", "I4", 16, { cor = T.CINZA }) end
+    local por = math.floor((self.H - 54 - 192 - 46) / 68); local n = math.ceil(#l / por); local a, ir = self:pg("quero", n)
+    for i = 1, por do local b = l[(a - 1) * por + i]; if b then local y = 192 + (i - 1) * 68; linha(self, p, y, b.id, b.title, autor(b), function() self:ficha(b.id) end); p:bot(514, y + 16, 62, 36, "Ler", function() self:le(b.id) end) end end
+    p:pagina(self.H - 54 - 46, a, n, ir)
+end
+function Casa:a_autores(p)
+    self:cab(p, "Autores"); if not next(D.livros) then return self:semLivros(p) end
+    local as, m = {}, {}; for _, b in ipairs(D.todos()) do local n = autor(b); if not m[n] then m[n] = { n = n, q = 0, s = 0, c = 0, b = b }; as[#as + 1] = m[n] end local x = m[n]; x.q = x.q + 1; if V(b.nota) then x.s = x.s + b.nota; x.c = x.c + 1 end end
+    table.sort(as, function(a, b) if a.q ~= b.q then return a.q > b.q end return B.dobra(a.n) < B.dobra(b.n) end)
+    local por = math.floor((self.H - 54 - 64 - 46) / 68); if #as <= por + 0 then por = math.floor((self.H - 54 - 64) / 68) end; local n = math.ceil(#as / por); local a, ir = self:pg("autores", n)
+    for i = 1, por do local x = as[(a - 1) * por + i]; if x then local y = 64 + (i - 1) * 68; linha(self, p, y, x.b.id, x.n, B.pl(x.q, "livro", "livros") .. (x.c > 0 and " · Sua média " .. B.dec1(x.s / x.c):gsub(",0$", "") or ""), function() M.aut = x.n; M.gen = nil; M.st = ""; M.pag.estante = 1; M.foco = 1; B.aj("vista", "grade"); self:vai("estante") end); p:ico("right", 550, y + 23, 22) end end
+    p:pagina(self.H - 54 - 46, a, n, ir)
+end
+
+-- ---------- Buscar ----------
+function Casa:procura()
+    local q = B.dobra(M.q:gsub("^%s+", ""):gsub("%s+$", "")); local o = {}; if #q < 2 then M.achados = nil; return self:refaz() end
+    local tds = D.todos(); local function corta(s) return (s:gsub("%s+", " ")) end
+    if M.qk == "tudo" or M.qk == "livros" then for _, b in ipairs(tds) do if B.dobra(b.title .. " " .. autor(b) .. " " .. table.concat(b.genres or {}, " ")):find(q, 1, true) then o[#o + 1] = { id = b.id, a = junta(autor(b), D.status(b)), b = b.title } end end end
+    if M.qk == "tudo" or M.qk == "marcas" then for _, b in ipairs(tds) do for _, m in ipairs(b.marks or {}) do for i, s in ipairs{ V(m.s) or "", V(m.nt) or "" } do local d = B.dobra(s); local k = d:find(q, 1, true); if k then local u = B.u16(d:sub(1, k - 1)); local n = B.u16(q); o[#o + 1] = { id = b.id, pos = m.a, a = b.title .. (i == 1 and ", marcação" or ", nota") .. " na página " .. D.paginaDe(b, m.a), antes = corta(B.pedaco(s, math.max(0, u - 24), u)), achado = B.pedaco(s, u, u + n), depois = corta(B.pedaco(s, u + n, u + n + 60)) } end end end end end
+    if M.qk == "tudo" or M.qk == "texto" then for _, b in ipairs(tds) do if #o > 60 then break end if b.kind == "texto" and D.pronto(b.id) then for _, x in ipairs(L.busca(b.id, q, 6)) do o[#o + 1] = { id = b.id, pos = x.pos, a = b.title .. ", página " .. D.paginaDe(b, x.pos), antes = x.antes, achado = x.achado, depois = x.depois } end end end end
+    M.achados = o; M.pag.buscar = 1; collectgarbage(); self:refaz()
+end
+function Casa:a_buscar(p)
+    self:cab(p, "Buscar"); p:caixa(24, 64, 552, 44, { r = 22, traco = 2 }); p:ico("search", 42, 75, 22); p:txt(78, 92, M.q ~= "" and M.q or "Título, autor, trecho ou anotação", "I5", 18, { max = 470, cor = M.q == "" and T.CINZA or nil })
+    p:zona(24, 60, 552, 52, function() campo("Buscar", M.q, "Título, autor, trecho ou anotação", nil, function(v) M.q = v; self:procura() end) end)
+    local x = 24; for _, c in ipairs{ { "tudo", "Tudo" }, { "livros", "Livros" }, { "marcas", "Marcações" }, { "texto", "No texto" } } do x = x + 9 + p:chip(x, 120, c[2], M.qk == c[1], function() M.qk = c[1]; self:procura() end) end
+    local l = M.achados; if not l then return p:par(24, 172, 552, "A busca olha os títulos, os autores e tudo o que você marcou. Em “No texto”, procura dentro dos livros que já estão neste Kindle.", "I4", 16, { cor = T.CINZA }) end
+    if #l == 0 then return p:par(24, 172, 552, "Nada encontrado para “" .. M.q .. "”.", "I4", 16, { cor = T.CINZA }) end
+    local por = math.floor((self.H - 54 - 166 - 46) / 78); local n = math.ceil(#l / por); local a, ir = self:pg("buscar", n)
+    for i = 1, por do local r = l[(a - 1) * por + i]; if r then local y = 166 + (i - 1) * 78; p:ret(24, y, 552, 1); C.poe(p, r.id, 24, y + 9, 40); p:txt(78, y + 33, r.a, "I4", 15, { max = 498, cor = T.CINZA })
+        if r.b then p:txt(78, y + 54, r.b, "I6", 16.5, { max = 498 }) else local an = r.antes or ""; local w = p:txt(78, y + 54, an, "I4", 16.5, { max = 230 }); local wa = p:largura(r.achado, "I4", 16.5); wa = math.min(wa, 200); p:ret(78 + w, y + 38, wa + 6, 22); p:txt(81 + w, y + 54, r.achado, "I4", 16.5, { cor = T.BRANCO, max = 200 }); p:txt(84 + w + wa, y + 54, r.depois or "", "I4", 16.5, { max = math.max(20, 576 - 84 - w - wa) }) end
+        p:zona(24, y, 552, 78, function() if r.pos then self:le(r.id, r.pos) else self:ficha(r.id) end end) end end
+    p:pagina(self.H - 54 - 46, a, n, ir)
+end
+
+-- ---------- a aba do livro ----------
+local function lerT(b) if D.fisico(b) then return D.situacao(b) == "lendo" and "Atualizar a página" or "Estou lendo" end return D.situacao(b) == "lendo" and "Continuar lendo" or cheia(b.reads) > 0 and "Ler novamente" or "Começar a ler" end
+function Casa:le(id, pos) E.aoMudar = function() self:refaz("partial"); K.depois() end; E.abre(id, pos) end
+function Casa:p_ficha(p, t)
+    local id = t.id; local b = D.livros[id].livro; local H = self.H; local l = t.lista or {}; local at; for i, x in ipairs(l) do if x == id then at = i end end
+    p:ret(0, 0, 600, H, T.cor(0xD4)); local function vz(d) local n = at and l[at + d]; if n and D.livros[n] then t.id = n; self:refaz("partial") end end
+    if at and l[at - 1] then p:caixa(-36, 34, 60, H - 68, { r = 24, fundo = T.BRANCO, traco = 2 }); p:zona(0, 34, 36, H - 68, function() vz(-1) end) end
+    if at and l[at + 1] then p:caixa(576, 34, 60, H - 68, { r = 24, fundo = T.BRANCO, traco = 2 }); p:zona(564, 34, 36, H - 68, function() vz(1) end) end
+    self.lado = function(_, d) vz(d) end; self.vertical = function(s, d) if d == "south" then s:volta() elseif d == "north" then s:abre{ t = "info", id = id } end end
+    p:caixa(38, 16, 524, H - 32, { r = 28, fundo = T.BRANCO, traco = 2 }); p:botIco("x", 50, 26, function() self:volta() end); p:botIco("mark", 454, 26, function() self:pastas(id) end); p:botIco("dots", 502, 26, function() self:opcoes(id) end)
+    local rd = D.situacao(b) == "lendo"; local hp = rd and 178 or 158; local yp = H - 16 - 20 - hp; local W = math.min(236, (yp - 46 - 150) / 1.5); local y = 46 + math.max(0, (yp - 46 - W * 1.5 - 118) / 3)
+    capa(p, id, 300 - W / 2, y, W, function() self:le(id) end); y = y + W * 1.5
+    local tam = 29; while tam > 20 and p:largura(b.title, "L7", tam) > 470 do tam = tam - 1 end
+    p:txt(300, y + 46, b.title, "L7", tam, { al = "c", max = 480 }); local w = p:txt(294, y + 73, autor(b), "I5", 16.5, { al = "c", max = 440 }); p:ico("right", 298 + w / 2, y + 58, 17); p:zona(150, y + 52, 300, 32, function() M.aut = autor(b); M.gen = nil; M.st = ""; B.aj("vista", "grade"); M.pag.estante = 1; self:vai("estante") end)
+    local pu = pub(b); local s = junta(pu and B.dec1(pu) .. (V(b.pub.n) and " (" .. B.num(b.pub.n) .. ")" or ""), (b.genres or {})[1], V(b.nota) and "Sua nota: " .. B.notaTxt(b.nota))
+    if s ~= "" then w = p:txt(300 + (pu and 11 or 0), y + 100, s, "I5", 15.5, { al = "c", max = 440 }); if pu then p:ico("star", 300 - w / 2 - 12, y + 86, 17) end end
+    p:caixa(58, yp, 484, hp, { r = 22, traco = 2 }); local c = D.conta(b); p:txt(74, yp + 31, junta(V(b.fmt) or "", c > 0 and B.pl(c, "página", "páginas"), V(b.year) and tostring(b.year)), "I5", 15, { max = 380 }); p:txt(526, yp + 31, rd and D.pct(b) .. "%" or D.status(b), "I7", 15, { al = "r" })
+    local yb = yp + 46; if rd then p:barra(74, yp + 44, 452, D.pct(b)); yb = yp + 68 end
+    local rec = D.recs["c:" .. id]; p:bot(74, yb, 452, 44, lerT(b) .. (not D.pronto(id) and not D.fisico(b) and rec and " (baixar " .. B.tam(rec.tam) .. ")" or ""), function() self:le(id) end, { cheio = true, t = 16 })
+    p:bot(74, yb + 54, 246, 40, "Mais informações", function() self:abre{ t = "info", id = id } end); local nm = cheia(b.marks) + cheia(b.fitas); p:bot(330, yb + 54, 196, 40, "Marcações" .. (nm > 0 and "  " .. nm or ""), function() self:abre{ t = "marcas", id = id } end)
+end
+function Casa:mexe(id, f) f(D.livros[id].livro); D.salva(id); self:refaz(); K.depois() end
+function Casa:pastas(id) local b = D.livros[id].livro; local l = {}; for _, x in ipairs(D.pastas()) do local tem = D.temPasta(b, x.id); l[#l + 1] = { x.n, function() self:mexe(id, function(q) local n = B.lista{}; for _, y in ipairs(q.pastas or {}) do if y ~= x.id then n[#n + 1] = y end end if not tem then n[#n + 1] = x.id end q.pastas = n end) end, tem } end menu("Pôr numa pasta", l) end
+function Casa:nota(id) local l = {}; for n = 5, 1, -1 do l[#l + 1] = { string.rep("★", n), function() self:mexe(id, function(b) b.nota = n end) end, D.livros[id].livro.nota == n } end l[#l + 1] = { "Sem nota", function() self:mexe(id, function(b) b.nota = 0 end) end }; menu("Sua nota", l) end
+function Casa:opcoes(id)
+    local b = D.livros[id].livro; local foi = D.situacao(b) == "lido"; menu(b.title, {
+        { lerT(b), function() self:le(id) end }, V(b.pos) and { "Ler do começo", function() self:le(id, 0) end }, { "Dar nota", function() self:nota(id) end },
+        not foi and { "Marcar como lido", function() self:mexe(id, function(x) D.termina(x) end) end }, D.situacao(b) == "lendo" and { "Tirar de “Lendo”", function() self:mexe(id, function(x) x.started = false; x.pos = 0; x.opened = B.agora() end) end },
+        D.pronto(id) and { "Tirar do Kindle (continua no Drive)", function() D.descarta(id); self:refaz() end }, D.pronto(id) and { "Baixar de novo", function() E.baixa(id, function() self:refaz() end) end } })
+end
+
+-- ---------- Mais informações ----------
+local VAZIAS = {}; for w in ("sobre entre depois antes quando ainda outros outras muito muitos todos todas nesta neste desta deste seu sua seus suas como para pela pelo mais livro livros historia autor obra anos vida mundo grande tambem onde qual with from that this about their book story"):gmatch("%S+") do VAZIAS[w] = true end
+local function termos(b) local o = {}; for w in B.dobra(b.title .. " " .. (V(b.desc) or "")):gmatch("%w+") do if #w > 4 and not VAZIAS[w] then o[w] = true end end return o end
+local function parecidos(b)
+    local n, tds = {}, D.todos(); for _, x in ipairs(tds) do for _, g in ipairs(x.genres or {}) do n[g] = (n[g] or 0) + 1 end end
+    local meus, tt, o = {}, termos(b), {}; for _, g in ipairs(b.genres or {}) do meus[g] = true end
+    for _, x in ipairs(tds) do if x.id ~= b.id and not (V(b.author) and B.dobra(autor(x)) == B.dobra(autor(b))) then
+        local s, c, k = 0, 0, 0; for _, g in ipairs(x.genres or {}) do if meus[g] then c = c + 1; s = s + 2 + math.log(#tds / n[g]) end end for w in pairs(termos(x)) do if tt[w] then k = k + 1 end end
+        s = s + math.min(2.4, k * .6); if c > 0 or s >= 1.8 then o[#o + 1] = { x = x, s = s } end end end
+    table.sort(o, function(p, q) if p.s ~= q.s then return p.s > q.s end return p.x.id < q.x.id end); local r = {}; for i = 1, math.min(6, #o) do r[i] = o[i].x end return r
+end
+function Casa:p_info(p, t)
+    local id = t.id; local b = D.livros[id].livro; self:topo(p, b.title); local v = V(b.nota) or 0
+    p:txt(24, 84, v > 0 and "Sua nota: " .. B.notaTxt(v) or "Sua nota", "I4", 15, { cor = T.CINZA }); for i = 1, 5 do p:estrela(24 + (i - 1) * 32, 92, 28, math.max(0, math.min(1, v - i + 1))) end
+    p:zona(20, 66, 200, 62, function(g) local x = (g.pos.x / T.escala() - 24) / 32; local n = math.max(.5, math.min(5, math.ceil(x * 2) / 2)); self:mexe(id, function(q) q.nota = q.nota == n and 0 or n end) end)
+    p:txt(310, 84, "Nota do público", "I4", 15, { cor = T.CINZA }); local pu = pub(b); if pu then local w = p:txt(310, 114, B.dec1(pu), "I7", 22); p:txt(316 + w, 114, V(b.pub.n) and B.pl(b.pub.n, "voto", "votos") or "de 5", "I4", 15) else p:txt(310, 112, "Sem nota", "I4", 15) end
+    local det = {}; local function f(a, x) if x and x ~= "" then det[#det + 1] = { a, tostring(x) } end end
+    f("Gênero", table.concat(b.genres or {}, ", ")); f("Formato", V(b.fmt)); if D.conta(b) > 0 then f("Páginas", B.num(D.conta(b))) end f("Ano", V(b.year)); f("Leituras", cheia(b.reads)); local rec = D.recs["c:" .. id]; if not D.fisico(b) then f("No Kindle", D.pronto(id) and "Baixado" or rec and "Não baixado, " .. B.tam(rec.tam) or "Não baixado") end
+    local yd = self.H - 18 - #det * 32; p:txt(24, yd - 12, "Detalhes", "I7", 17); for i, x in ipairs(det) do local y = yd + (i - 1) * 32; p:ret(24, y, 552, 1); p:txt(24, y + 22, x[1], "I4", 15, { cor = T.CINZA }); p:txt(576, y + 22, x[2], "I6", 15, { al = "r", max = 380 }) end
+    local y, lim = 142, yd - 34; local mesmos = {}; if V(b.author) then for _, x in ipairs(D.todos()) do if x.id ~= id and B.dobra(autor(x)) == B.dobra(autor(b)) then mesmos[#mesmos + 1] = x end end end; local par = parecidos(b); local filas = (#mesmos > 0 and 1 or 0) + (#par > 0 and 1 or 0)
+    local sin = V(b.desc); if sin then p:txt(24, y + 14, "Sinopse", "I7", 17); local cab = math.max(2, math.floor((lim - filas * 122 - y - 30) / 23)); y = y + 26 + p:par(24, y + 24, 552, (sin:gsub("%s+", " ")), "L4", 16, { linhas = cab, lh = .42 }) + 14; p:zona(24, 142, 552, y - 142, function() UIManager:show(require("ui/widget/textviewer"):new{ title = "Sinopse", text = sin }) end) end
+    local function fila(tit, l) if #l == 0 or y + 118 > lim + 12 then return end p:txt(24, y + 14, tit, "I7", 17, { max = 552 }); for i = 1, math.min(l == par and 6 or 6, #l) do local x = l[i]; capa(p, x.id, 24 + (i - 1) * 94, y + 26, 54, function() M.pilha = {}; self:abre{ t = "ficha", id = x.id, lista = { x.id } } end) end if #l == 1 then p:txt(92, y + 72, l[1].title, "I6", 15, { max = 480 }) elseif #l == 2 then p:txt(24 + 94 * 2, y + 60, l[1].title, "I6", 14.5, { max = 360 }); p:txt(24 + 94 * 2, y + 82, l[2].title, "I6", 14.5, { max = 360 }) end y = y + 122 end
+    fila("Mais livros de " .. autor(b), mesmos); fila("Livros parecidos", par)
+end
+
+-- ---------- Marcações ----------
+function Casa:p_marcas(p, t)
+    local id = t.id; local b = D.livros[id].livro; self:topo(p, "Marcações"); t.f = t.f or "todas"; local x = 24
+    for _, c in ipairs{ { "todas", "Todas" }, { "nota", "Com nota" }, { "cor", t.cor and D.corNome(t.cor) or "Por cor" }, { "fita", "Páginas" } } do x = x + 8 + p:chip(x, 66, c[2], t.f == c[1], function() t.pg = 1
+        if c[1] == "cor" then local l = {}; for _, k in ipairs(D.CORES) do l[#l + 1] = { D.corNome(k) .. ": " .. D.sentido(k), function() t.f = "cor"; t.cor = k; self:refaz() end, t.cor == k } end menu("Escolha a cor", l) else t.f = c[1]; t.cor = nil; self:refaz() end end) end
+    local l = {}; if t.f ~= "fita" then for _, m in ipairs(b.marks or {}) do if D.SENTIDO[m.c] and (t.f == "todas" or t.f == "nota" and V(m.nt) or t.f == "cor" and m.c == t.cor) then l[#l + 1] = m end end end
+    if t.f == "fita" or t.f == "todas" then for _, f in ipairs(b.fitas or {}) do l[#l + 1] = { a = f, fita = true, s = D.capitulo(b, f) or "Página marcada" } end end
+    table.sort(l, function(a, c) if a.a ~= c.a then return a.a < c.a end return tostring(a.id) < tostring(c.id) end)
+    if #l == 0 then return p:par(24, 124, 552, "Nada por aqui ainda. Durante a leitura, segure o dedo no texto e arraste para marcar um trecho.", "I4", 16, { cor = T.CINZA }) end
+    -- cada cartão tem a altura do próprio texto: descobre em que página cada um cai
+    local fim = self.H - 54; local pgs, y = { {} }, 114
+    for _, m in ipairs(l) do local a = p:par(0, 0, 516, V(m.s) or "", "L4", 18, { linhas = 6, lh = .4, so = "medir" }); local nt = V(m.nt); local bn = nt and p:par(0, 0, 516, "Sua nota: " .. nt, "I4", 15, { linhas = 4, lh = .35, so = "medir" }) or 0; local h = 44 + a + 14 + (nt and bn + 18 or 0); if y + h > fim and #pgs[#pgs] > 0 then pgs[#pgs + 1] = {}; y = 114 end table.insert(pgs[#pgs], { m, y, h, a }); y = y + h + 14 end
+    t.pg = math.max(1, math.min(#pgs, t.pg or 1)); local function ir(n) if n >= 1 and n <= #pgs then t.pg = n; self:refaz("partial") end end; self.lado = function(_, d) ir(t.pg + d) end
+    for _, q in ipairs(pgs[t.pg]) do local m, Y, h, a = q[1], q[2], q[3], q[4]; p:caixa(24, Y, 552, h, { r = 18, traco = 2 }); p:txt(42, Y + 27, m.fita and "Página marcada" or D.corNome(m.c) .. ": " .. D.sentido(m.c), "I6", 14.5, { max = 390 }); p:txt(558, Y + 27, "Página " .. B.num(D.paginaDe(b, m.a)), "I6", 14.5, { al = "r" }); p:par(42, Y + 38, 516, V(m.s) or "", "L4", 18, { linhas = 6, lh = .4 })
+        if V(m.nt) then p:ret(42, Y + 46 + a, 516, 1); p:par(42, Y + 54 + a, 516, "Sua nota: " .. m.nt, "I4", 15, { linhas = 4, lh = .35 }) end; p:zona(24, Y, 552, h, function() self:le(id, m.a) end) end
+    p:pagina(self.H - 50, t.pg, #pgs, ir)
+end
+
+-- ---------- Google Drive ----------
+local DIZ = { ok = "Tudo salvo", sinc = "Sincronizando", espera = "Há mudanças para salvar", fora = "Sem conexão", entrar = "Falta entrar no Google", erro = "Não terminou", conta = "Precisa de você", ["local"] = "Pronto" }
+local function lin(p, y, a, v) p:ret(24, y, 552, 1); p:txt(24, y + 31, a, "I4", 16, { cor = T.CINZA }); p:txt(576, y + 31, v, "I6", 16, { al = "r", max = 360 }) end
+function Casa:p_drive(p)
+    self:topo(p, "Google Drive")
+    if not G.ligado() then p:par(24, 76, 552, "Seus livros, marcações, notas e o ponto da leitura vêm do seu Google Drive e ficam iguais em todos os aparelhos em que você entrar com a mesma conta.", "I4", 16.5); p:bot(24, 190, 230, 44, "Entrar com Google", function() self:abre{ t = "google" } end, { cheio = true }); return p:par(24, 256, 552, "O acesso só alcança arquivos criados pelo Livros e pelo Folha, nunca o resto do seu Drive.", "I4", 15, { cor = T.CINZA }) end
+    local n = 0; for id in pairs(D.livros) do if S.mudou(id) then n = n + 1 end end
+    p:caixa(24, 72, 552, 78, { r = 18, traco = 2, cor = T.CLARO }); p:ico("nuvem", 42, 94, 34); p:txt(92, 106, DIZ[S.st == "ok" and n > 0 and "espera" or S.st] or "Pronto", "I7", 18); p:txt(92, 130, S.passo ~= "" and S.passo or "Última vez: " .. B.quando(B.aj("ultima")), "I4", 15, { max = 470 })
+    if S.st == "conta" and S.outra then
+        p:par(24, 166, 552, "Este Kindle usa os livros de " .. tostring(S.outra.antiga) .. ". Você entrou com " .. S.outra.email .. ". Nada foi alterado.", "I4", 16); p:bot(24, 226, 220, 42, "Entrar com a de antes", function() G.sai(); self:abre{ t = "google" } end, { cheio = true }); p:bot(256, 226, 200, 42, "Usar esta conta", function()
+            UIManager:show(ConfirmBox:new{ text = "Os livros de " .. tostring(S.outra.antiga) .. " saem deste Kindle e entram os de " .. S.outra.email .. ". No Drive, nada muda.", ok_text = "Usar esta conta", cancel_text = "Cancelar", ok_callback = function() local o = S.outra; for id in pairs(D.livros) do C.esquece(id) end D.zera(); G.poeConta(o.id, o.email); S.outra = nil; S.contaOk = nil; K.sinc(true) end }) end); return
+    end
+    p:bot(24, 168, 210, 44, S.rodando and "Sincronizando…" or "Sincronizar agora", function() K.sinc(true) end, { cheio = true })
+    if S.st == "entrar" then p:bot(248, 168, 210, 44, "Entrar com Google", function() self:abre{ t = "google" } end) end
+    lin(p, 236, "Conta", G.conta() or "…"); lin(p, 284, "Livros", tostring(#D.todos())); lin(p, 332, "Para salvar", n > 0 and B.pl(n, "livro", "livros") or "Nada"); local on = B.aj("auto") ~= false; lin(p, 380, "Sincronizar sozinho", on and "Ligado" or "Desligado"); p:zona(24, 380, 552, 48, function() B.aj("auto", not on); self:refaz() end); p:ret(24, 428, 552, 1)
+    p:par(24, 442, 552, "Sozinho, ele sincroniza ao abrir, ao fechar um livro e quando o Wi‑Fi conecta. Para adicionar ou excluir livros, use o aplicativo no celular ou no computador.", "I4", 15, { cor = T.CINZA })
+    p:bot(24, 540, 150, 40, "Desconectar", function() UIManager:show(ConfirmBox:new{ text = "Os livros continuam neste Kindle e no Drive. Só param de se atualizar um com o outro.", ok_text = "Desconectar", cancel_text = "Cancelar", ok_callback = function() if S.rodando then S.parar = true end local id, em = G.contaId(), G.conta(); G.sai(); if id then G.poeConta(id, em) end S.contaOk = nil; S.st = "local"; S.passo = ""; self:refaz() end }) end)
+end
+local function mesmoPedido(t) for _, x in ipairs(M.pilha) do if x == t then return true end end return false end
+function Casa:p_google(p, t)
+    self:topo(p, "Entrar com Google")
+    if not G.credencial() then
+        p:txt(24, 96, "Falta a credencial do Google", "I7", 19); p:par(24, 110, 552, "Ela é um arquivo pequeno, criado uma vez só na sua conta do Google Cloud, no mesmo projeto do Folha.\n\n1. No computador, siga o guia do repositório livros-kindle e baixe o arquivo client_secret….json.\n\n2. Ligue o Kindle ao computador pelo cabo.\n\n3. Copie o arquivo para a pasta koreader/livros do Kindle.\n\n4. Desligue o cabo e toque em Tentar de novo.", "I4", 16.5); p:bot(24, 440, 200, 44, "Tentar de novo", function() self:refaz() end, { cheio = true }); K.qr(p, "https://github.com/eusaturnio/livros-kindle#credencial", 380, 440, 170); return p:txt(465, 636, "Guia no celular", "I4", 14, { al = "c" }) end
+    if t.erro then p:par(24, 90, 552, t.erro, "I4", 17); return p:bot(24, 220, 200, 44, "Tentar de novo", function() t.erro = nil; t.pedido = nil; self:refaz() end, { cheio = true }) end
+    if not t.pedido then
+        p:txt(300, 330, "Pedindo um código ao Google…", "I5", 17, { al = "c" }); p:par(70, 346, 460, "Isto precisa de Wi‑Fi.", "I4", 15, { al = "center", cor = T.CINZA }); p:bot(210, 400, 180, 42, "Tentar de novo", function() t.pedindo = nil; self:refaz() end); if t.pedindo then return end t.pedindo = true
+        UIManager:scheduleIn(.2, function() NetworkMgr:runWhenOnline(function()
+            if not mesmoPedido(t) then return end
+            local ok, r = pcall(G.comeca); t.pedindo = nil; if not ok then t.erro = tostring(r); return self:refaz() end t.pedido = r; self:refaz()
+            local function olha()
+                if not mesmoPedido(t) or t.pedido ~= r then return end if os.time() > r.fim then t.erro = "O código venceu. Peça outro."; return self:refaz() end
+                local ok2, s = pcall(G.confere, r); if not ok2 then if type(s) == "table" and s.k == "rede" then return UIManager:scheduleIn(r.passo + 5, olha) end t.erro = tostring(s); return self:refaz() end
+                if s == "ok" then M.pilha = {}; S.contaOk = nil; self:vai("inicio"); return K.sinc(true) end if s == "devagar" then r.passo = r.passo + 5 end UIManager:scheduleIn(r.passo, olha)
+            end; UIManager:scheduleIn(r.passo, olha)
+        end) end); return
+    end
+    K.qr(p, t.pedido.url, 190, 72, 220); for i, s in ipairs{ "No celular, aponte a câmera para o QR code ou abra " .. t.pedido.url:gsub("^https?://", ""):gsub("^www%.", ""), "Digite o código abaixo", "Escolha a mesma conta do Livros" } do local y = 318 + (i - 1) * 54; p:caixa(32, y, 38, 38, { r = 19, fundo = T.PRETO }); p:txt(51, y + 25, tostring(i), "I7", 17, { al = "c", cor = T.BRANCO }); local a = p:par(0, 0, 480, s, "I4", 17, { lh = .3, so = "medir" }); p:par(88, y + 19 - a / 2, 480, s, "I4", 17, { lh = .3 }) end
+    p:caixa(32, 492, 536, 100, { r = 18, traco = 3 }); p:txt(300, 520, "Seu código", "I4", 15, { al = "c" }); p:txt(300, 570, t.pedido.codigo, "I7", 42, { al = "c" }); p:txt(300, 626, "Esperando a confirmação no celular…", "I4", 15.5, { al = "c" }); p:bot(32, self.H - 66, 536, 42, "Cancelar", function() self:volta() end)
+end
+function K.qr(p, s, x, y, w) local q = require("ui/widget/qrwidget"):new{ text = s, width = T.px(w), height = T.px(w) }; if q.image then local g = q.image:getWidth(); p.bb:blitFrom(q.image, T.px(x) + math.floor((T.px(w) - g) / 2), T.px(y), 0, 0, g, g) end q:free() end
+
+-- ---------- Ajustes ----------
+function Casa:p_ajustes(p)
+    self:topo(p, "Ajustes"); local y = 70; local v = A.versao().v
+    local function l(a, b, f) p:ret(24, y, 552, 1); p:txt(24, y + 33, a, "I6", 16.5, { max = 380 }); if b then p:txt(f and 552 or 576, y + 33, b, "I4", 15.5, { al = "r", max = 260, cor = T.CINZA }) end if f then p:ico("right", 556, y + 16, 20); p:zona(24, y, 552, 52, f) end y = y + 52 end
+    if K.nova then p:caixa(24, y, 552, 96, { r = 18, traco = 2, cor = T.CLARO }); p:txt(42, y + 32, "Atualização disponível" .. (K.nova.versao and ": " .. K.nova.versao or ""), "I7", 17); p:txt(42, y + 58, K.nova.nota, "I4", 15, { max = 330 }); p:txt(42, y + 80, "Seus livros e marcações continuam como estão.", "I4", 14, { max = 330, cor = T.CINZA }); p:bot(420, y + 28, 138, 40, "Atualizar", function() K.instala() end, { cheio = true }); y = y + 112 end
+    local md = B.aj("atualizar") or "avisar"; local MD = { avisar = "Avisar antes", sozinho = "Atualizar sozinho", nunca = "Desligado" }
+    l("Google Drive", G.ligado() and (G.conta() or "Conectado") or "Entrar", function() self:abre{ t = "drive" } end)
+    l("Meta de leitura", (function() local m = D.metas(); return m[m.u] .. (m.u == "pag" and " páginas" or " minutos") .. " por dia" end)(), function() self:meta() end)
+    l("Abrir junto com o KOReader", B.aj("inicio") ~= false and "Sim" or "Não", function() B.aj("inicio", B.aj("inicio") == false); self:refaz() end)
+    l("Atualizações pelo GitHub", MD[md], function() local m = {}; for _, k in ipairs{ "avisar", "sozinho", "nunca" } do m[#m + 1] = { MD[k], function() B.aj("atualizar", k); self:refaz() end, md == k } end menu("Quando houver uma versão nova", m) end)
+    l("Procurar atualização agora", "Versão " .. v, function() K.procura(true) end)
+    local ok, wf = pcall(function() return NetworkMgr:isWifiOn() end); l("Wi‑Fi", ok and wf and "Ligado" or "Desligado", function() if ok and wf then NetworkMgr:toggleWifiOff(function() self:refaz() end, true) else NetworkMgr:toggleWifiOn(function() self:refaz() end, false, true) end end)
+    if Device:hasFrontlight() then l("Luz da tela", nil, function() UIManager:broadcastEvent(Event:new("ShowFlDialog")) end) end
+    l("Sair para o KOReader", nil, function() K.sai() end); p:ret(24, y, 552, 1)
+    p:par(24, y + 14, 552, "Para voltar ao Livros depois de sair, abra o menu do KOReader, na aba da lupa, e toque em Livros.", "I4", 15, { cor = T.CINZA })
+end
+
+-- ---------- quem manda ----------
+function K.refaz(m) if K.casa then K.casa:refaz(m) end end
+local function agenda(f) UIManager:scheduleIn(.03, f) end
+local ult = 0
+S.aoReceber = function() if K.casa and #M.pilha == 0 then K.refaz() end end
+S.aoAndar = function() if K.casa and os.time() - ult >= 3 and (M.aba == "inicio" and #M.pilha == 0 or #M.pilha > 0 and M.pilha[#M.pilha].t == "drive") then ult = os.time(); K.refaz() end end
+S.aoTrocarCapa = function(id) C.esquece(id) end
+function K.sinc(aMao)
+    if S.rodando then return end
+    if not G.ligado() then if aMao and K.casa then K.casa:abre{ t = "google" } end return end
+    local function vai()
+        UIManager:preventStandby(); if not S.roda(agenda, function(ok, e)
+            UIManager:allowStandby(); collectgarbage(); K.refaz(); if ok then K.tenta = 0; K.procura() end
+            -- alguém gravou no meio do caminho: junta e tenta de novo, com calma
+            if not ok and type(e) == "table" and e.k == "depois" and (K.tenta or 0) < 5 then K.tenta = (K.tenta or 0) + 1; UIManager:scheduleIn(4 * K.tenta, function() if K.casa then K.sinc() end end) end
+        end) then UIManager:allowStandby() end; K.refaz()
+    end
+    if aMao then K.tenta = 0; NetworkMgr:runWhenOnline(vai) elseif B.aj("auto") ~= false and E.conectado() then vai() end
+end
+-- depois de uma mudança feita aqui, espera um pouco para juntar várias num envio só
+function K.depois() if K.t then UIManager:unschedule(K.t) end K.t = function() K.t = nil; if K.casa then K.sinc() end end; UIManager:scheduleIn(8, K.t) end
+
+function K.procura(aMao)
+    local function vai()
+        local ok, n = pcall(A.procura, aMao); R.fecha()
+        if not ok then if aMao then E.diz(tostring(n)) end return logger.info("Livros: atualização", tostring(n)) end
+        K.nova = n; K.refaz(); if not n then if aMao then E.diz("O Livros já está na versão mais nova.", 3) end return end
+        if not aMao and B.aj("atualizar") == "sozinho" then return K.instala(true) end
+        if aMao or B.aj("recusou") ~= n.commit then UIManager:show(ConfirmBox:new{ text = "Há uma atualização do Livros" .. (n.versao and ", a versão " .. n.versao or "") .. ".\n\n" .. n.nota .. "\n\nLeva menos de um minuto, e o KOReader reinicia no fim. Seus livros e marcações continuam como estão.", ok_text = "Atualizar", cancel_text = "Depois", ok_callback = function() K.instala() end, cancel_callback = function() B.aj("recusou", n.commit) end }) end
+    end
+    if aMao then NetworkMgr:runWhenOnline(vai) elseif B.aj("atualizar") ~= "nunca" and E.conectado() and B.agora() - (B.aj("procurou") or 0) > 6 * 36e5 then UIManager:scheduleIn(1, vai) end
+end
+function K.instala()
+    NetworkMgr:runWhenOnline(function()
+        if S.rodando then S.parar = true end
+        local m = require("ui/widget/infomessage"):new{ text = "Atualizando o Livros…", dismissable = false }; UIManager:show(m); UIManager:forceRePaint()
+        local ok, e = pcall(A.instala, K.nova); UIManager:close(m); if not ok then return E.diz(tostring(e)) end
+        UIManager:show(require("ui/widget/infomessage"):new{ text = "Livros atualizado. Reiniciando…" }); UIManager:forceRePaint(); UIManager:scheduleIn(1, function() UIManager:restartKOReader() end)
+    end)
+end
+
+function K.mostra()
+    if K.casa then return end
+    if not D.bib then D.carrega() end
+    S.st = G.ligado() and (S.st == "local" and "espera" or S.st) or "local"
+    K.casa = Casa:new{ fechou = function() K.casa = nil end }; UIManager:show(K.casa, "full")
+    local function minuto() if K.casa and K.min == minuto then if UIManager:getTopmostVisibleWidget() == K.casa and #M.pilha == 0 and not S.rodando then K.refaz() end UIManager:scheduleIn(60, minuto) end end; K.min = minuto; UIManager:scheduleIn(60 - os.time() % 60, minuto)
+    UIManager:scheduleIn(1, function() if K.casa then K.sinc() end end)
+end
+function K.fecha() if K.casa then UIManager:close(K.casa) end end
+function K.sai() K.saiu = true; K.fecha(); UIManager:setDirty("all", "full") end
+return K
