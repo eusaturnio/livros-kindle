@@ -14,6 +14,7 @@ local D = require("livros_dados")
 local E = require("livros_leitura")
 local G = require("livros_google")
 local L = require("livros_livro")
+local N = require("livros_avisos")
 local R = require("livros_rede")
 local S = require("livros_sinc")
 local T = require("livros_tela")
@@ -58,7 +59,7 @@ end
 function Casa:relogio() if S.rodando and S.passo ~= "" then return S.passo end local c = carga(); return os.date("%H:%M") .. (c and " · " .. c .. "%" or "") end
 function Casa:cab(p, t, ...)
     p:txt(24, 43, t, "I7", 33); local bs = { ... }; local x = 584 - #bs * 50
-    p:txt(#bs > 0 and x - 8 or 576, 38, self:relogio(), "I5", 15, { al = "r", max = 300 })
+    p:txt(#bs > 0 and x - 8 or 576, 38, self:relogio(), "I5", 15, { al = "r", max = 300 }); p:zona((#bs > 0 and x - 8 or 576) - 130, 0, 130, 56, function() K.painel() end); if N.novos() > 0 then p:caixa((#bs > 0 and x - 8 or 576) - 5, 15, 9, 9, { r = 4.5, fundo = T.PRETO }) end
     for i, b in ipairs(bs) do p:botIco(b[1], x + (i - 1) * 50 + 2, 8, b[2]); if b[3] then p:caixa(x + (i - 1) * 50 + 32, 14, 12, 12, { r = 6, fundo = T.PRETO }) end end
 end
 function Casa:topo(p, t, ...) p:botIco("left", 12, 10, function() self:volta() end); p:txt(66, 42, t, "I7", 23, { max = 420 }); for i, b in ipairs{ ... } do p:botIco(b[1], 588 - i * 50, 10, b[2]) end end
@@ -321,11 +322,27 @@ function Casa:p_ajustes(p)
     l("Meta de leitura", (function() local m = D.metas(); return m[m.u] .. (m.u == "pag" and " páginas" or " minutos") .. " por dia" end)(), function() self:meta() end)
     l("Abrir junto com o KOReader", B.aj("inicio") ~= false and "Sim" or "Não", function() B.aj("inicio", B.aj("inicio") == false); self:refaz() end)
     l("Atualizações pelo GitHub", MD[md], function() local m = {}; for _, k in ipairs{ "avisar", "sozinho", "nunca" } do m[#m + 1] = { MD[k], function() B.aj("atualizar", k); self:refaz() end, md == k } end menu("Quando houver uma versão nova", m) end)
+    l("Letra dos menus", B.aj("letra") or "Inter", function() local m = {}; for _, n in ipairs{ "Inter", "Amazon Ember", "Atkinson", "Lexend" } do if T.arquivo(n) then m[#m + 1] = { n, function() B.aj("letra", n); T.menu(n); self:refaz() end, (B.aj("letra") or "Inter") == n } end end menu("Letra dos menus", m) end)
+    l("Letras mais nítidas", B.aj("nitida") ~= false and "Ligado" or "Desligado", function() B.aj("nitida", B.aj("nitida") == false); T.nitida(B.aj("nitida")); self:refaz("full") end)
     l("Procurar atualização agora", "Versão " .. v, function() K.procura(true) end)
     local ok, wf = pcall(function() return NetworkMgr:isWifiOn() end); l("Wi‑Fi", ok and wf and "Ligado" or "Desligado", function() if ok and wf then NetworkMgr:toggleWifiOff(function() self:refaz() end, true) else NetworkMgr:toggleWifiOn(function() self:refaz() end, false, true) end end)
     if Device:hasFrontlight() then l("Luz da tela", nil, function() UIManager:broadcastEvent(Event:new("ShowFlDialog")) end) end
     l("Sair para o KOReader", nil, function() K.sai() end); p:ret(24, y, 552, 1)
     p:par(24, y + 14, 552, "Para voltar ao Livros depois de sair, abra o menu do KOReader, na aba da lupa, e toque em Livros.", "I4", 15, { cor = T.CINZA })
+end
+
+-- ---------- painel e notificações ----------
+function K.painel() if K.casa and not N.painel then N.abre{ sincroniza = function(f) K.fimSinc = f; K.sinc(true) end, sincronizando = function() return S.rodando end, ajustes = function() if K.casa then M.pilha = {}; K.casa:abre{ t = "ajustes" } end end, fechou = function() if K.casa then K.casa.suja = true end end } end end
+T.aoPuxar = function() if E.lendo() then E.painel() else K.painel() end end
+local function naCasa(f) return function(a) if K.casa then M.pilha = {}; f(a) else E.aoAbrirCasa = function() M.pilha = {}; f(a) end; E.sai() end end end
+E.aoAjustes = function() naCasa(function() K.casa:abre{ t = "ajustes" } end)() end
+N.acao = { novos = naCasa(function(a) if a.id and D.livros[a.id] then K.casa:ficha(a.id) else M.st = ""; M.gen = nil; M.aut = nil; M.foco = 1; B.aj("ordem", "recentes"); K.casa:vai("estante") end end), lido = naCasa(function(a) if D.livros[a.id] then K.casa:ficha(a.id) end end), versao = naCasa(function() K.casa:abre{ t = "ajustes" } end), drive = naCasa(function() K.casa:abre{ t = "drive" } end), meta = naCasa(function() K.casa:vai("inicio") end) }
+-- compara a estante antes e depois de sincronizar
+local function retrato() local o, n = {}, 0; for id, d in pairs(D.livros) do o[id] = { V(d.livro.pos) or 0, #(d.livro.marks or {}) }; n = n + 1 end return o, n end
+local function conta(antes, n)
+    if n == 0 then local t = #D.todos(); if t > 0 then N.poe("novos", "novos", "Sua estante chegou", B.pl(t, "livro veio", "livros vieram") .. " do Google Drive.") end return end
+    local nv = {}; for _, b in ipairs(D.todos()) do local a = antes[b.id]; if not a then nv[#nv + 1] = b elseif (V(b.pos) or 0) ~= a[1] and D.situacao(b) == "lendo" and not S.mudou(b.id) then N.poe("lido", "lido:" .. b.id, b.title, "Você leu em outro aparelho. Agora está na página " .. B.num(D.paginaDe(b, V(b.pos) or 0)) .. ".", b.id) end end
+    if #nv == 1 then N.poe("novos", "novos", "Livro novo na estante", nv[1].title, nv[1].id) elseif #nv > 1 then N.poe("novos", "novos", #nv .. " livros novos na estante", nv[1].title .. ", " .. nv[2].title .. (#nv > 2 and " e mais" or "")) end
 end
 
 -- ---------- quem manda ----------
@@ -339,8 +356,11 @@ function K.sinc(aMao)
     if S.rodando then return end
     if not G.ligado() then if aMao and K.casa then K.casa:abre{ t = "google" } end return end
     local function vai()
-        UIManager:preventStandby(); if not S.roda(agenda, function(ok, e)
-            UIManager:allowStandby(); collectgarbage(); K.refaz(); if ok then K.tenta = 0; K.procura() end
+        local antes, quantos = retrato(); UIManager:preventStandby(); if not S.roda(agenda, function(ok, e)
+            UIManager:allowStandby(); collectgarbage()
+            if ok then N.tira("drive"); conta(antes, quantos) elseif S.st == "entrar" then N.poe("drive", "drive", "Entre com o Google de novo", "O acesso ao Drive venceu ou foi retirado.") elseif S.st == "erro" then N.poe("drive", "drive", "A sincronização não terminou", tostring(e)) end
+            if K.fimSinc then local f = K.fimSinc; K.fimSinc = nil; f(ok) end
+            K.refaz(); if ok then K.tenta = 0; K.procura() end
             -- alguém gravou no meio do caminho: junta e tenta de novo, com calma
             if not ok and type(e) == "table" and e.k == "depois" and (K.tenta or 0) < 5 then K.tenta = (K.tenta or 0) + 1; UIManager:scheduleIn(4 * K.tenta, function() if K.casa then K.sinc() end end) end
         end) then UIManager:allowStandby() end; K.refaz()
@@ -354,7 +374,7 @@ function K.procura(aMao)
     local function vai()
         local ok, n = pcall(A.procura, aMao); R.fecha()
         if not ok then if aMao then E.diz(tostring(n)) end return logger.info("Livros: atualização", tostring(n)) end
-        K.nova = n; K.refaz(); if not n then if aMao then E.diz("O Livros já está na versão mais nova.", 3) end return end
+        K.nova = n; if n then N.poe("versao", "versao", "Atualização do Livros" .. (n.versao and ": " .. n.versao or ""), n.nota) else N.tira("versao") end K.refaz(); if not n then if aMao then E.diz("O Livros já está na versão mais nova.", 3) end return end
         if not aMao and B.aj("atualizar") == "sozinho" then return K.instala(true) end
         if aMao or B.aj("recusou") ~= n.commit then UIManager:show(ConfirmBox:new{ text = "Há uma atualização do Livros" .. (n.versao and ", a versão " .. n.versao or "") .. ".\n\n" .. n.nota .. "\n\nLeva menos de um minuto, e o KOReader reinicia no fim. Seus livros e marcações continuam como estão.", ok_text = "Atualizar", cancel_text = "Depois", ok_callback = function() K.instala() end, cancel_callback = function() B.aj("recusou", n.commit) end }) end
     end
@@ -373,7 +393,7 @@ function K.mostra()
     if K.casa then return end
     if not D.bib then D.carrega() end
     S.st = G.ligado() and (S.st == "local" and "espera" or S.st) or "local"
-    K.casa = Casa:new{ fechou = function() K.casa = nil end }; UIManager:show(K.casa, "full")
+    K.casa = Casa:new{ fechou = function() K.casa = nil end }; UIManager:show(K.casa, "full"); if E.aoAbrirCasa then local f = E.aoAbrirCasa; E.aoAbrirCasa = nil; UIManager:nextTick(f) end
     local function minuto() if K.casa and K.min == minuto then if UIManager:getTopmostVisibleWidget() == K.casa and #M.pilha == 0 and not S.rodando then K.refaz() end UIManager:scheduleIn(60, minuto) end end; K.min = minuto; UIManager:scheduleIn(60 - os.time() % 60, minuto)
     UIManager:scheduleIn(1, function() if K.casa then K.sinc() end end)
 end

@@ -27,6 +27,21 @@ Para entrar com o Google, o Kindle usa um código que você confirma no celular.
 
 **Não envie esse arquivo para o GitHub.** Ele fica só no Kindle.
 
+## Letra e layout
+
+Com um livro aberto, toque no meio da página e depois em **Aa**. A página muda atrás da janela enquanto você escolhe, e as escolhas valem para todos os livros de texto.
+
+- **Temas:** quatro prontos e um seu.
+- **Fonte:** as do aplicativo e, se existirem no aparelho, as do próprio Kindle, como a Bookerly e a Amazon Ember. Elas são lidas do Kindle; não fazem parte deste repositório.
+- **Layout:** alinhamento, margens e espaço entre linhas, parágrafos, palavras e letras.
+- **Melhorias:** contraste, negrito, traço mais nítido e divisão de palavras.
+
+A letra dos menus muda em **Ajustes › Letra dos menus**.
+
+## Painel e notificações
+
+Deslize do alto da tela para baixo, nas telas ou na leitura. Ali ficam Wi‑Fi, sincronizar, modo escuro, limpar a tela, dormir, ajustes, brilho e os avisos: livros novos, leitura em outro aparelho, meta batida, atualização disponível e problemas com o Drive. Na leitura, o menu do KOReader continua no toque no alto da página e nos três pontos.
+
 ## Atualizar
 
 O Livros procura mudanças na pasta `livros.koplugin` da branch `main`, no máximo a cada 6 horas e quando há Wi‑Fi. Em **Ajustes › Atualizações pelo GitHub** dá para escolher entre avisar antes, atualizar sozinho e desligar.
@@ -54,6 +69,8 @@ Se mudar o formato dos arquivos no aplicativo, mude aqui também.
 | `livros_casa.lua` | Telas |
 | `livros_tela.lua`, `livros_capa.lua` | Desenho, capas e estante em 3D |
 | `livros_leitura.lua` | Abrir o livro, controles e janela de marcar |
+| `livros_letra.lua` | Letra da leitura e janela Aa |
+| `livros_avisos.lua` | Painel do alto e notificações |
 | `livros_livro.lua` | Texto do aplicativo → EPUB, e posição ↔ página |
 | `livros_sinc.lua`, `livros_junta.lua` | Sincronização e junção |
 | `livros_google.lua`, `livros_rede.lua` | Entrada com o Google, Drive e rede |

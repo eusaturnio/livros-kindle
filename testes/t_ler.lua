@@ -12,8 +12,9 @@ X.roda(function()
     -- marcar: segurar, arrastar e soltar
     X.toca(120, 300, "hold"); X.toca(400, 360, "hold_pan"); X.toca(400, 360, "hold_release"); X.espera(.5); X.foto("23-marcar"); X.diz("selecionado:", R.highlight.selected_text and R.highlight.selected_text.text)
     local w = require("ui/uimanager"):getTopmostVisibleWidget(); X.diz("janela", w.partes ~= nil); local y = w.partes[1][2]; X.toca(230, y + 40); X.espera(.5); X.foto("24-marcado")
-    -- controles: letra maior e outra fonte
-    X.toca(300, 640); local w2 = require("ui/uimanager"):getTopmostVisibleWidget(); X.diz("controles", w2.partes ~= nil and #w2.partes); if w2.partes and #w2.partes == 2 then local H = require("livros_tela").altura(); local alt = w2.partes[2][4]; X.toca(504, H - alt + 34 + 54 * (alt > 200 and 2 or 1)); X.espera(1); X.toca(300 + 60, H - 46); X.espera(1.2); X.foto("25-letra"); X.toca(300, 200) end; X.diz("fonte", R.font.font_face, "tamanho", R.document.configurable.font_size)
+    -- controles e janela Aa: letra maior e outra fonte
+    X.toca(300, 640); local w2 = require("ui/uimanager"):getTopmostVisibleWidget(); X.diz("controles", w2.partes ~= nil and #w2.partes); X.toca(518, 30); local y0 = require("livros_tela").altura() - 334
+    X.toca(502, y0 + 48 + 192); X.espera(.5); X.toca(110, y0 + 48 + 90); X.espera(.5); X.foto("25-letra"); X.diz("letra", R.document.configurable.font_size, R.font.font_face); X.toca(570, y0 + 20)
     X.espera(.5); X.toca(300, 400); X.toca(30, 30); X.espera(2.5); X.diz("voltou para casa", K.casa ~= nil, "leitor fechado", require("apps/reader/readerui").instance == nil)
     X.diz("sinc", sinc()); X.fechaAvisos(); X.foto("26-volta"); local n = D.livros[id].livro; local u = n.marks[#n.marks]; X.diz("marca nova", u.c, u.a, u.b, u.s); X.diz("texto confere", L.trecho(id, u.a, u.b) == u.s)
     B.gravaJson("/tmp/kindle.json", B.objeto{ id = id, livro = n, dias = D.bib.dias })

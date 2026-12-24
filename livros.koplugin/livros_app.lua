@@ -4,7 +4,7 @@ local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local B = require("livros_base")
 local D = require("livros_dados")
 local T = require("livros_tela")
-T.fontes()
+T.fontes(); T.nitida(B.aj("nitida")); T.menu(B.aj("letra"))
 local E = require("livros_leitura")
 local K = require("livros_casa")
 

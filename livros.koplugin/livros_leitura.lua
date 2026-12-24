@@ -16,6 +16,8 @@ local C = require("livros_capa")
 local D = require("livros_dados")
 local G = require("livros_google")
 local L = require("livros_livro")
+local Letra = require("livros_letra")
+local N = require("livros_avisos")
 local R = require("livros_rede")
 local S = require("livros_sinc")
 local T = require("livros_tela")
@@ -33,16 +35,14 @@ function E.conectado() local ok, v = pcall(function() return NetworkMgr:isConnec
 
 -- ---------- abrir ----------
 local function prepara(id, pos)
-    local b, arq = D.livros[id].livro, L.caminho(id); local ds = DocSettings:open(arq); local a = B.aj("leitura") or {}
+    local b, arq = D.livros[id].livro, L.caminho(id); local ds = DocSettings:open(arq)
     if b.kind == "texto" then
         local m = L.mapa(id); ds:saveSetting("last_xpointer", m:ponto(pos)); ds:delSetting("last_percent")
         -- livro novo para o KOReader: sem isto ele o trataria como um arquivo de versões antigas
         if ds:hasNot("cre_dom_version") then ds:saveSetting("cre_dom_version", require("document/credocument"):engineInit().getLatestDomVersion()) end
         if ds:hasNot("copt_block_rendering_mode") then ds:saveSetting("copt_block_rendering_mode", 3) end
         ds:saveSetting("pagemap_use_page_labels", true); ds:saveSetting("pagemap_show_page_labels", false)
-        ds:saveSetting("font_face", a.fonte or "Literata")
-        ds:saveSetting("copt_font_size", a.tam or 23); local mg = a.marg or 40; ds:saveSetting("copt_h_page_margins", { mg, mg })
-        if ds:hasNot("livros_visto") then ds:saveSetting("livros_visto", true); ds:saveSetting("copt_t_page_margin", 30); ds:saveSetting("copt_b_page_margin", 28); ds:saveSetting("copt_line_spacing", 110) end
+        Letra.poe(ds); if ds:hasNot("livros_visto") then ds:saveSetting("livros_visto", true); ds:saveSetting("copt_t_page_margin", 30); ds:saveSetting("copt_b_page_margin", 28) end
     else
         ds:saveSetting("last_page", pos + 1)
         if b.kind == "imagens" and ds:hasNot("livros_visto") then ds:saveSetting("livros_visto", true); ds:saveSetting("zoom_mode", "page"); ds:saveSetting("kopt_zoom_mode_genus", 4); ds:saveSetting("kopt_zoom_mode_type", 2); ds:saveSetting("kopt_page_scroll", 0) end
@@ -136,7 +136,7 @@ function E.virou()
     if a then
         -- a página conta quando fica alguns segundos na tela
         if r.conta then UIManager:unschedule(r.conta) end; local id = r.id
-        r.conta = function() if r and r.id == id then r.conta = nil; if D.contaPaginas(id, a, z) then local m = D.metas(); Notification:notify("Meta batida! Você leu " .. B.pl(D.lido(B.dia()), m.u == "pag" and "página" or "minuto", m.u == "pag" and "páginas" or "minutos") .. " hoje.") end end end
+        r.conta = function() if r and r.id == id then r.conta = nil; if D.contaPaginas(id, a, z) then local m = D.metas(); local q = B.pl(D.lido(B.dia()), m.u == "pag" and "página" or "minuto", m.u == "pag" and "páginas" or "minutos"); Notification:notify("Meta batida! Você leu " .. q .. " hoje."); N.poe("meta", "meta", "Meta batida!", "Você leu " .. q .. " em " .. os.date("%d/%m") .. ".") end end end
         UIManager:scheduleIn(2.6, r.conta)
     end
     r.viradas = (r.viradas or 0) + 1; if r.viradas % 15 == 0 then salvaLogo() end
@@ -177,6 +177,8 @@ function E.liga(ui)
         if ui.link and ui.link:onTap(nil, g) then return true end
         E.controles(); return true
     end } }
+    -- deslizar do alto para baixo: o painel do Livros no lugar do menu do KOReader, que continua no toque e nos três pontos
+    ui:registerTouchZones{ { id = "livros_painel", ges = "swipe", screen_zone = { ratio_x = 0, ratio_y = 0, ratio_w = 1, ratio_h = .125 }, overrides = { "readermenu_ext_swipe", "readermenu_swipe", "rolling_swipe", "paging_swipe" }, handler = function(g) if g.direction ~= "south" then return end E.painel(); return true end } }
     r.pronto = true; if ui.view.footer then rodape(ui.view.footer) end return true
 end
 function E.fecha() if not r then return end if r.conta then UIManager:unschedule(r.conta) end if r.t then D.contaMinutos(math.min(os.time() - r.t, 180) / 60) end E.guarda(); r = nil; E.voltar = true end
@@ -187,6 +189,15 @@ function E.dormiu()
     if G.ligado() and E.conectado() and B.aj("auto") ~= false then local a = R.espera; R.espera = 4; local id = r.id; local x = r; r = nil; local ok, e = pcall(S.empurra, id); r = x; R.espera = a; R.fecha(); if not ok then logger.info("Livros: fica para depois", tostring(e)) end end
 end
 function E.acordou() if r then r.t = os.time() end end
+-- manda o livro aberto para o Drive agora
+function E.envia(pronto)
+    if not r then return end if not G.ligado() then return E.diz("Entre com o Google nos Ajustes do Livros para sincronizar.") end
+    NetworkMgr:runWhenOnline(function()
+        if not r then return end E.guarda(); local m = espera("Enviando o ponto da leitura…"); local x = r; r = nil; local ok, e = pcall(S.empurra, x.id); r = x; UIManager:close(m); R.fecha()
+        if ok then N.tira("drive"); Notification:notify("Ponto da leitura e marcações enviados.") else E.diz(tostring(e)) end if pronto then pronto(ok) end
+    end)
+end
+function E.painel() if N.painel or not r then return end N.abre{ sincroniza = E.envia, ajustes = function() if E.aoAjustes then E.aoAjustes() end end } end
 local function sai() local ui = r and r.ui; if not ui then return end local f = ui.document.file; ui:handleEvent(Event:new("CloseReaderMenu")); ui:onClose(); ui:showFileManager(f) end
 E.sai = sai
 
@@ -199,51 +210,24 @@ function E.fim()
 end
 
 -- ---------- janelas por cima da página ----------
-local Faixa = T.Janela:extend{ covers_fullscreen = false }
-function Faixa:init()
-    T.Janela.init(self); self:pinta()
-end
-function Faixa:paintTo(bb) if self.suja ~= false then self:pinta() end for _, p in ipairs(self.partes) do bb:blitFrom(self.img, T.px(p[1]), T.px(p[2]), T.px(p[1]), T.px(p[2]), T.px(p[3]), T.px(p[4])) end end
-function Faixa:onTap(_, g)
-    for _, p in ipairs(self.partes) do if g.pos.x >= T.px(p[1]) and g.pos.x < T.px(p[1] + p[3]) and g.pos.y >= T.px(p[2]) and g.pos.y < T.px(p[2] + p[4]) then return T.Janela.onTap(self, _, g) end end
-    self:tchau(); return true
-end
-function Faixa:onSwipe() self:tchau(); return true end
-function Faixa:onVolta() self:tchau(); return true end
-function Faixa:tchau() UIManager:close(self, "ui"); if self.aoFechar then self.aoFechar() end end
-function Faixa:onCloseWidget() UIManager:setDirty(nil, "ui"); T.Janela.onCloseWidget(self) end
-function Faixa:onShow() UIManager:setDirty(self, function() return "ui", self.dimen end); return true end
-
-local FONTES = { { "Literata", "L4" }, { "Inter", "I4" }, { "Lora", "R4" }, { "Atkinson", "A4" } }
+local Faixa = T.Faixa
 function E.controles()
     local ui, id = r.ui, r.id; local b = D.livros[id].livro; local pw = Device:hasFrontlight() and Device:getPowerDevice(); local texto = r.mapa ~= nil; local cfg = ui.document.configurable; local j
     local function ev(n, ...) ui:handleEvent(Event:new(n, ...)) end
-    local function lembra(k, v) local a = B.aj("leitura") or B.objeto{}; a[k] = v; B.aj("leitura", a) end
     j = Faixa:new{ desenha = function(self, p)
-        local H = T.altura(); local pos = r.cur or V(b.pos) or posAgora() or 0; local n, c = D.paginaDe(b, pos), D.conta(b); local linhas = (texto and 2 or 0) + (pw and 1 or 0); local alt = 72 + linhas * 54 + (texto and 70 or 12)
+        local H = T.altura(); local pos = r.cur or V(b.pos) or posAgora() or 0; local n, c = D.paginaDe(b, pos), D.conta(b); local alt = 72 + (pw and 54 or 0)
         self.partes = { { 0, 0, 600, 60 }, { 0, H - alt, 600, alt } }
         p:ret(0, 59, 600, 2); p:botIco("left", 8, 6, function() UIManager:close(j, "full"); sai() end)
         p:txt(58, 37, b.title, "I6", 17, { max = 290 })
         p:botIco("search", 358, 6, function() j:tchau(); ui.search:onShowFulltextSearchInput() end); p:botIco("menu", 406, 6, function() j:tchau(); ui.toc:onShowToc() end)
-        p:botIco("mark", 454, 6, function() j:tchau(); ui.bookmark:onToggleBookmark(); salvaLogo() end); p:botIco("dots", 502 + 38, 6, function() j:tchau(); ev("ShowMenu") end)
+        p:botIco("mark", 454, 6, function() j:tchau(); ui.bookmark:onToggleBookmark(); salvaLogo() end); if texto then p:txt(518, 38, "Aa", "I6", 21, { al = "c" }); p:zona(498, 6, 42, 48, function() j:tchau(); Letra.abre(ui) end) end p:botIco("dots", 540, 6, function() j:tchau(); ev("ShowMenu") end)
         local y = H - alt; p:ret(0, y, 600, 2); y = y + 34
         local function vai(m) m = math.max(1, math.min(c, m)); local q = D.posDe(b, m); if texto then ev("GotoXPointer", r.mapa:ponto(q)) else ev("GotoPage", m) end r.cur = q; self:refaz() end
         p:botIco("left", 12, y - 24, function() vai(n - 1) end, 24); p:botIco("right", 448, y - 24, function() vai(n + 1) end, 24)
         local x0, w = 72, 366; p:caixa(x0, y - 3, w, 6, { r = 3, fundo = T.cor(0xBB) }); local xs = x0 + (n - 1) / math.max(1, c - 1) * w; p:caixa(x0, y - 3, math.max(6, xs - x0), 6, { r = 3, fundo = T.PRETO }); p:caixa(xs - 14, y - 14, 28, 28, { r = 14, fundo = T.PRETO })
         p:zona(x0 - 10, y - 24, w + 20, 48, function(g) vai(math.floor((g.pos.x / T.escala() - x0) / w * (c - 1) + 1.5)) end)
         p:txt(576, y + 6, B.num(n) .. " de " .. B.num(c), "I6", 15, { al = "r" }); y = y + 54
-        local function linha(nome, v, lo, hi, passo, poe, mostra)
-            local function por(x) x = math.max(lo, math.min(hi, x)); poe(x); UIManager:scheduleIn(.1, function() if self.img then self:refaz() end end) end
-            p:txt(20, y + 6, nome, "I6", 16); p:botIco("minus", 134, y - 24, function() por(v - passo) end, 22); p:botIco("plus", 480, y - 24, function() por(v + passo) end, 22)
-            p:barra(190, y - 6.5, 282, (v - lo) / (hi - lo) * 100); p:zona(186, y - 22, 290, 44, function(g) por(lo + math.floor((g.pos.x / T.escala() - 190) / 282 * (hi - lo) / passo + .5) * passo) end)
-            p:txt(576, y + 6, mostra or tostring(v), "I6", 16, { al = "r" }); y = y + 54
-        end
-        if pw then linha("Luz", pw:frontlightIntensity(), pw.fl_min, pw.fl_max, 1, function(v) pw:setIntensity(v) end) end
-        if texto then
-            linha("Tamanho", cfg.font_size, 12, 44, 1, function(v) ev("SetFontSize", v); lembra("tam", v) end, (tostring(cfg.font_size):gsub("%.", ",")))
-            local mg = cfg.h_page_margins[1]; linha("Margens", mg, 0, 100, 5, function(v) cfg.h_page_margins = { v, v }; ev("SetPageHorizMargins", { v, v }); lembra("marg", v) end)
-            for i, f in ipairs(FONTES) do local on = ui.font.font_face == f[1]; local x = 20 + (i - 1) * 142.5; p:caixa(x, y - 18, 132, 46, { r = 12, traco = 2, fundo = on and T.PRETO or T.BRANCO }); p:txt(x + 66, y + 11, f[1], f[2], 18, { al = "c", cor = on and T.BRANCO or T.PRETO }); p:zona(x, y - 18, 132, 46, function() ev("SetFont", f[1]); lembra("fonte", f[1]); UIManager:scheduleIn(.1, function() if self.img then self:refaz() end end) end) end
-        end
+        if pw then p:regua(y, "Brilho", pw:frontlightIntensity(), pw.fl_min, pw.fl_max, 1, function(v) pw:setIntensity(v); UIManager:scheduleIn(.1, function() if self.img then self:refaz() end end) end) end
     end }
     UIManager:show(j)
 end

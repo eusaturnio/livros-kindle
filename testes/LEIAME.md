@@ -4,6 +4,8 @@ Rodam no Linux, com o KOReader de computador em `/home/claude/ko/VERSAO/lib/kore
 
 - `casos.py` e `junta.lua`: 9.000 situações ao acaso, comparadas com o código do aplicativo.
 - `prepara.py` e `t_mapa.lua`: posições e trechos de texto, comparados com o aplicativo.
+- `t_letra.lua` e `t_avisos.lua`: janela Aa, painel e notificações.
 - `t_ler.lua` e `t_app.py`: leitura, marcação e volta ao aplicativo.
 - `t_pdf.lua`, `t_dois.lua`: PDF, quadrinhos, conflitos, quedas e acesso vencido.
 - `atualiza.sh`: atualização normal, corrompida, que não abre e que trava.
+- `tudo.sh`: todos de uma vez, nas duas versões do KOReader.
