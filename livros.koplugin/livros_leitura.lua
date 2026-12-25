@@ -180,7 +180,15 @@ function E.liga(ui)
         E.controles(); return true
     end } }
     -- deslizar do alto para baixo: o painel do Livros no lugar do menu do KOReader, que continua no toque e nos três pontos
-    ui:registerTouchZones{ { id = "livros_painel", ges = "swipe", screen_zone = { ratio_x = 0, ratio_y = 0, ratio_w = 1, ratio_h = .125 }, overrides = { "readermenu_ext_swipe", "readermenu_swipe", "rolling_swipe", "paging_swipe" }, handler = function(g) if g.direction ~= "south" then return end E.painel(); return true end } }
+    -- vale o ponto em que o dedo começou: no alto, ou um pouco mais abaixo no meio, a mesma área do menu do KOReader
+    local function puxou(g)
+        if g.direction ~= "south" then return end local W, H = Screen:getWidth(), Screen:getHeight(); local mv = g.ges == "pan" and g.relative; local x, y = g.pos.x - (mv and mv.x or 0), g.pos.y - (mv and mv.y or 0)
+        if y >= H * .125 and not (y < H * .2 and x >= W * .25 and x < W * .75) then return end
+        E.painel(); ui:handleEvent(require("ui/event"):new("HandledAsSwipe")); return true
+    end
+    for _, q in ipairs{ "swipe", "pan" } do
+        ui:registerTouchZones{ { id = "livros_painel_" .. q, ges = q, screen_zone = { ratio_x = 0, ratio_y = 0, ratio_w = 1, ratio_h = q == "pan" and .5 or .2 }, overrides = { "readermenu_ext_" .. q, "readermenu_" .. q, "rolling_" .. q, "paging_" .. q, "one_finger_swipe_left_edge_down", "one_finger_swipe_right_edge_down" }, handler = puxou } }
+    end
     ui:registerTouchZones{ { id = "livros_rodape", ges = "tap", screen_zone = { ratio_x = .62, ratio_y = .935, ratio_w = .38, ratio_h = .065 }, overrides = { "readerfooter_tap", "readerconfigmenu_ext_tap", "readerconfigmenu_tap", "readerhighlight_tap", "tap_link", "tap_forward", "tap_backward" }, handler = function() B.aj("rodape", B.aj("rodape") == "pag" and "pct" or "pag"); UIManager:setDirty(ui.dialog, "ui"); return true end } }
     r.pronto = true; if ui.view.footer then rodape(ui.view.footer) end return true
 end

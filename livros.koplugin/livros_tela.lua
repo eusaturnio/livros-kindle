@@ -159,7 +159,7 @@ function T.Janela:init()
     self.dimen = Geom:new{ x = 0, y = 0, w = Screen:getWidth(), h = Screen:getHeight() }
     if Device:isTouchDevice() then
         local function g(n) return { GestureRange:new{ ges = n, range = function() return self.dimen end } } end
-        self.ges_events = { Tap = g("tap"), Swipe = g("swipe"), Hold = g("hold") }
+        self.ges_events = { Tap = g("tap"), Swipe = g("swipe"), Hold = g("hold"), Puxa = g("pan") }
     end
     if Device:hasKeys() then self.key_events = { Volta = { { Device.input.group.Back } }, Prox = { { Device.input.group.PgFwd } }, Ante = { { Device.input.group.PgBack } } } end
 end
@@ -175,6 +175,8 @@ function T.Janela:paintTo(bb, x, y) if self.suja ~= false then self:pinta() end 
 local function acha(z, p) for i = #z, 1, -1 do local q = z[i]; if p.x >= q.x and p.x < q.x + q.w and p.y >= q.y and p.y < q.y + q.h then return q end end end
 function T.Janela:onTap(_, g) local z = acha(self.zonas or {}, g.pos); if z and z.f then z.f(g) end return true end
 function T.Janela:onHold(_, g) local z = acha(self.zonas or {}, g.pos); if z then if z.segura then z.segura(g) elseif z.f then z.f(g) end end return true end
+-- o dedo ainda descendo do alto já abre o painel, mesmo devagar
+function T.Janela:onPuxa(_, g) if g.direction == "south" and T.aoPuxar and not self.semPainel and g.pos.y - (g.relative and g.relative.y or 0) < Screen:getHeight() * .12 then T.aoPuxar() end return true end
 function T.Janela:onSwipe(_, g)
     if g.direction == "south" and T.aoPuxar and not self.semPainel and g.pos.y < Screen:getHeight() * .12 then T.aoPuxar(); return true end
     local d = g.direction == "west" and 1 or g.direction == "east" and -1; if not d then if self.vertical then self:vertical(g.direction, g) end return true end

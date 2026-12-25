@@ -38,14 +38,17 @@ Com um livro aberto, toque no meio da página e depois em **Aa**. A página muda
 
 A letra dos menus muda em **Ajustes › Tela › Letra dos menus**.
 
-## Lidos no ano
+## Meu ano
 
 No Início, ao lado da meta, ficam os livros terminados no ano e as suas três melhores notas. Tocar em uma capa abre a aba do livro; tocar no resto do quadro abre a página do ano.
 
-- **Livros:** o pódio e os outros livros por nota.
-- **Meu ano:** livros, páginas, metas batidas, dias de leitura e um calendário; deslizando, os gêneros, o autor mais lido, o livro mais longo e sugestões da sua estante.
+Deslize entre as três telas:
 
-As setas ao lado do ano mostram os anos anteriores.
+- **Como foi o ano:** livros, páginas, metas alcançadas, o pódio dos três melhores e o calendário dos seus dias.
+- **O seu gosto:** gêneros, autor mais lido, livro mais longo, livros parecidos e escritores a conhecer, sempre da sua estante.
+- **Todos os lidos:** a lista por nota, com a data, as páginas e a sua marcação mais recente.
+
+Toque no ano, no alto, para ver outro. Aparecem os anos com algum livro terminado ou dia de leitura.
 
 ## Páginas
 

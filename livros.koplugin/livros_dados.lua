@@ -125,10 +125,11 @@ function D.lidosDoAno(ano)
     table.sort(l, function(a, c) local x, z = V(a.b.nota) or 0, V(c.b.nota) or 0; if x ~= z then return x > z end if a.u ~= c.u then return a.u > c.u end return a.b.id < c.b.id end)
     local o = {}; for i, x in ipairs(l) do o[i] = x.b end return o
 end
--- primeiro ano com algum livro terminado ou dia de leitura
-function D.primeiroAno()
-    local m = tonumber(os.date("%Y")); for _, d in pairs(D.livros) do for _, t in ipairs(d.livro.reads or {}) do local y = tonumber(os.date("%Y", math.floor(t / 1000))); if y > 1970 then m = math.min(m, y) end end end
-    for k, q in pairs(D.bib.dias or {}) do if (V(q.n) or 0) > 0 or (V(q.min) or 0) > 0 then m = math.min(m, tonumber(k:sub(1, 4)) or m) end end return m
+-- anos com algum livro terminado ou dia de leitura, do mais novo ao mais antigo; o de agora vem sempre
+function D.anos()
+    local tem = { [tonumber(os.date("%Y"))] = true }; for _, d in pairs(D.livros) do for _, t in ipairs(d.livro.reads or {}) do local y = tonumber(os.date("%Y", math.floor(t / 1000))); if y > 1970 then tem[y] = true end end end
+    for k, q in pairs(D.bib.dias or {}) do local y = tonumber(k:sub(1, 4)); if y and ((V(q.n) or 0) > 0 or (V(q.min) or 0) > 0) then tem[y] = true end end
+    local o = {}; for y in pairs(tem) do o[#o + 1] = y end table.sort(o, function(a, b) return a > b end); return o
 end
 -- os dias do ano: 2 com a meta batida, 1 com leitura; e os totais
 function D.diasDoAno(ano)
