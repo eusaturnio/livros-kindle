@@ -62,7 +62,8 @@ end
 -- ---------- estante ----------
 local BW, BH, ESP = 2.06 * .95, 3.12 * .95, .34
 -- quadrilátero q (4 pontos) preenchido com a imagem im, ou com o tom c
-local function plano(bb, q, im, c)
+-- im: imagem a projetar; sem ela, a cor c. Com mult, a cor só escurece o que já está ali
+local function plano(bb, q, im, c, mult)
     local x0, y0, x1, y1, x2, y2, x3, y3 = q[1], q[2], q[3], q[4], q[5], q[6], q[7], q[8]
     local dx1, dx2, sx = x1 - x2, x3 - x2, x0 - x1 + x2 - x3; local dy1, dy2, sy = y1 - y2, y3 - y2, y0 - y1 + y2 - y3
     local det = dx1 * dy2 - dx2 * dy1; if math.abs(det) < 1e-9 then return end
@@ -78,13 +79,14 @@ local function plano(bb, q, im, c)
             if ip then -- média de quatro vizinhos
                 local fx, fy = u * iw - .5, v * ih - .5; if fx < 0 then fx = 0 end if fy < 0 then fy = 0 end; local i, j = math.floor(fx), math.floor(fy); local i2, j2 = math.min(i + 1, iw - 1), math.min(j + 1, ih - 1); fx, fy = fx - i, fy - j
                 p[y * st + x] = (ip[j * is + i] * (1 - fx) + ip[j * is + i2] * fx) * (1 - fy) + (ip[j2 * is + i] * (1 - fx) + ip[j2 * is + i2] * fx) * fy
-            else p[y * st + x] = c end
+            elseif mult then p[y * st + x] = p[y * st + x] * c / 255 else p[y * st + x] = c end
         end
     end end
 end
 -- ids: { esquerda, meio, direita }; x, y, largura e altura na régua de 600
-function C.cena(p, ids, x, y, w, h)
-    local W, H = T.px(w), T.px(h); local bb = BB.new(W, H, BB.TYPE_BB8); bb:fill(T.BRANCO)
+-- sobre: desenha por cima do que já está em p, com a sombra transparente
+function C.cena(p, ids, x, y, w, h, sobre)
+    local W, H = T.px(w), T.px(h); local bb = sobre and p.bb:viewport(T.px(x), T.px(y), W, H) or BB.new(W, H, BB.TYPE_BB8); if not sobre then bb:fill(T.BRANCO) end
     local k = math.min(W / 600, H / 435); local DIST, F = 13.2, 1478 * k; local cx, cy = W / 2, H * .5 + 2 * k
     local co, si = math.cos(-.1), math.sin(-.1)
     local function pt(o, X, Y, Z) local y2, z2 = Y * co - Z * si, Y * si + Z * co; local s = F / (DIST - (z2 + o.z)); return cx + (X + o.x) * s, cy - (y2 + o.y) * s end
@@ -97,7 +99,7 @@ function C.cena(p, ids, x, y, w, h)
             local capa = C.bb(id, 256); local sx, sy = (i == 2 and 34 or i == 1 and 22 or -8) * k, (i == 2 and 24 or 12) * k
             local s = face(o, { { -w2, h2, -ESP }, { w2, h2, -ESP }, { w2, -h2, -ESP }, { -w2, -h2, -ESP } }); for n = 1, 8, 2 do s[n] = s[n] + sx; s[n + 1] = s[n + 1] + sy end
             if i == 2 then s[1] = s[1] + 12 * k; s[7] = s[7] + 12 * k end
-            for q = 3, 0, -1 do local t = {}; for n = 1, 8 do t[n] = s[n] end t[3] = t[3] + q; t[5] = t[5] + q; t[6] = t[6] + q; t[8] = t[8] + q; plano(bb, t, nil, ({ 0xCC, 0xD8, 0xE6, 0xF2 })[q + 1]) end
+            for q = 3, 0, -1 do local t = {}; for n = 1, 8 do t[n] = s[n] end t[3] = t[3] + q; t[5] = t[5] + q; t[6] = t[6] + q; t[8] = t[8] + q; plano(bb, t, nil, sobre and 0xF1 or ({ 0xCC, 0xD8, 0xE6, 0xF2 })[q + 1], sobre) end
             local tom = ffi.cast("uint8_t*", capa.data)[math.floor(capa:getHeight() * .4) * tonumber(capa.stride) + math.floor(capa:getWidth() * .5)]
             local borda = ffi.cast("uint8_t*", capa.data)[math.floor(capa:getHeight() * .4) * tonumber(capa.stride) + capa:getWidth() - 3]
             plano(bb, face(o, { { w2, h2, 0 }, { w2, h2, -ESP }, { w2, -h2, -ESP }, { w2, -h2, 0 } }), nil, math.floor(borda * .55))
@@ -106,12 +108,15 @@ function C.cena(p, ids, x, y, w, h)
             local g = {}; for n = 1, 8 do g[n] = f[n] end g[1] = g[1] - 1; g[2] = g[2] - 1; g[3] = g[3] + 1; g[4] = g[4] - 1; g[5] = g[5] + 1; g[6] = g[6] + 1; g[7] = g[7] - 1; g[8] = g[8] + 1; plano(bb, g, nil, 0x70); plano(bb, f, capa)
         end
     end
-    p.bb:blitFrom(bb, T.px(x), T.px(y), 0, 0, W, H); bb:free()
+    if sobre then return end p.bb:blitFrom(bb, T.px(x), T.px(y), 0, 0, W, H); bb:free()
 end
--- um livro só, na mesma posição do livro da frente da estante. Em telas de poucos pixels, desenha no dobro e reduz, para as bordas ficarem lisas
-function C.sozinho(p, id, x, y, w, h)
-    if T.escala() >= 1.5 then return C.cena(p, { nil, id, nil }, x, y, w, h) end
-    local g = BB.new(T.px(w * 2), T.px(h * 2), BB.TYPE_BB8); C.cena(T.novo(g), { nil, id, nil }, 0, 0, w * 2, h * 2)
-    local q = RenderImage:scaleBlitBuffer(g, T.px(w), T.px(h), true); p.bb:blitFrom(q, T.px(x), T.px(y), 0, 0, q:getWidth(), q:getHeight()); q:free()
+-- um livro só, na mesma posição do livro da frente da estante, com uma palavra gigante atrás (como 38%).
+-- Em telas de poucos pixels, desenha no dobro e reduz, para as bordas ficarem lisas
+function C.vitrine(p, id, texto, w, h, fundo)
+    local k = T.escala() < 1.5 and 2 or 1; local g = BB.new(T.px(w * k), T.px(h * k), BB.TYPE_BB8); g:fill(fundo); local q = T.novo(g); local base = 200 * k
+    local t = math.min(base * (w - 12) * k / q:largura(texto, "I7", base), 330 * k); q:txt(w * k / 2, (h * .48) * k + t * .36, texto, "I7", t, { al = "c", cor = T.BRANCO })
+    local a = h - 40; local L = a * 1.38; C.cena(q, { nil, id, nil }, (w - L) / 2 * k, 14 * k, L * k, a * k, true)
+    if k > 1 then local r = RenderImage:scaleBlitBuffer(g, T.px(w), T.px(h), true); g = r end
+    p.bb:blitFrom(g, 0, 0, 0, 0, g:getWidth(), g:getHeight()); g:free()
 end
 return C

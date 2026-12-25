@@ -2,7 +2,7 @@
 
 O [Livros](https://github.com/eusaturnio/livros) dentro do Kindle, como plugin do [KOReader](https://github.com/koreader/koreader). A estante, o ponto da leitura, as marcações, as notas e as metas são os mesmos do aplicativo, pelo Google Drive.
 
-![Início, lidos do ano, ajustes e marcação](imagens/telas.png)
+![Início, Tela de descanso e Meu ano](imagens/telas.png)
 
 ## Instalar
 
@@ -40,7 +40,18 @@ A letra dos menus muda em **Ajustes › Tela › Letra dos menus**.
 
 ## Lidos no ano
 
-No Início, ao lado da meta, ficam os livros terminados no ano e as suas três melhores notas. Tocar em uma capa abre a aba do livro; tocar no resto do quadro abre a página do ano, com o pódio e os outros livros por nota.
+No Início, ao lado da meta, ficam os livros terminados no ano e as suas três melhores notas. Tocar em uma capa abre a aba do livro; tocar no resto do quadro abre a página do ano.
+
+- **Livros:** o pódio e os outros livros por nota.
+- **Meu ano:** livros, páginas, metas batidas, dias de leitura e um calendário; deslizando, os gêneros, o autor mais lido, o livro mais longo e sugestões da sua estante.
+
+As setas ao lado do ano mostram os anos anteriores.
+
+## Páginas
+
+Nos livros de texto, o total vem da edição impressa informada pelo Google Livros, e a página atual é calculada pela proporção do texto. Em **Mais informações › Páginas** você digita o total da sua edição, que fica só neste Kindle. Em **Ajustes › Livros e leitura › Contagem de páginas** dá para voltar à contagem do aplicativo. A meta diária sempre conta como no aplicativo.
+
+Na leitura, o rodapé mostra o nome do livro e a porcentagem. Toque na porcentagem para ver as páginas.
 
 ## Barra de baixo
 
@@ -52,7 +63,7 @@ No Kindle há um tipo só de marcação, em cinza. Ao selecionar um trecho, toqu
 
 ## Tela de descanso
 
-Em **Ajustes › Tela › Tela de descanso** você escolhe o que aparece quando o Kindle dorme com o KOReader aberto: a capa do livro atual, as estatísticas da leitura com as duas últimas marcações, ou a tela do próprio KOReader. O tempo, os dias e o ritmo de cada livro são contados a partir da versão 1.2.0 e ficam só neste Kindle. Em aparelhos com os anúncios da Amazon, o KOReader não controla essa tela.
+Em **Ajustes › Tela › Tela de descanso** você escolhe o que aparece quando o Kindle dorme com o KOReader aberto: a capa do livro atual, as estatísticas da leitura (a semana, a previsão de término, o ritmo e as duas últimas marcações), ou a tela do próprio KOReader. O tempo, os dias e o ritmo de cada livro são contados a partir da versão 1.2.0 e ficam só neste Kindle. Em aparelhos com os anúncios da Amazon, o KOReader não controla essa tela.
 
 ## Painel e notificações
 

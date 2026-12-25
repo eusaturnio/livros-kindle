@@ -51,6 +51,12 @@ function D.paginaDe(b, pos)
     local a, z = 1, #b.st; while a < z do local m = math.floor((a + z + 1) / 2); if b.st[m] <= pos then a = m else z = m - 1 end end
     return a + 1
 end
+-- total de páginas da edição impressa: o que a pessoa digitou neste Kindle ou o do Google Livros. Só livros de texto; PDF e quadrinhos já têm as páginas verdadeiras
+function D.edicao(b) if b.kind ~= "texto" then return end local m = V((B.aj("totais") or {})[b.id]); local g = type(V(b.gb)) == "table" and tonumber(V(b.gb.pags)); local n = m or g; if n and n >= 2 then return n, m ~= nil end end
+function D.impressas(b) if B.aj("paginas") ~= "app" then return (D.edicao(b)) end end
+-- as páginas que aparecem na tela. As contas da meta e da sincronização usam sempre conta() e paginaDe(), como o aplicativo
+function D.total(b) return D.impressas(b) or D.conta(b) end
+function D.pag(b, pos) local n = D.impressas(b); if not n then return D.paginaDe(b, pos) end return math.max(1, math.min(n, math.floor(pos / math.max(1, b.len) * n) + 1)) end
 function D.posDe(b, n) if b.kind ~= "texto" then return math.max(0, math.min(n - 1, (V(b.n) or 1) - 1)) end return n < 2 and 0 or b.st[math.min(n - 1, #b.st)] end
 function D.fisico(b) return b.kind == "fisico" end
 function D.pct(b)
@@ -94,6 +100,14 @@ function D.ritmo(id)
     local jan, s = math.min(14, o.dias), 0; for k, n in pairs(r.dias) do if diaN(hj) - diaN(k) < jan then s = s + n end end; if s > 0 then o.porDia = s / jan end
     return o
 end
+-- páginas deste livro em cada um dos últimos sete dias e quantos dias seguidos de leitura, até hoje ou ontem
+function D.semana(id)
+    local r = D.rit[id]; local o = {}; local function de(i) return r and V(r.dias[os.date("%Y-%m-%d", os.time() - i * 86400)]) or 0 end
+    for i = 6, 0, -1 do local t = os.time() - i * 86400; o[#o + 1] = { n = de(i), d = tonumber(os.date("%w", t)) + 1 } end
+    local s, i = 0, de(0) > 0 and 0 or 1; while i < 400 and de(i) > 0 do s = s + 1; i = i + 1 end
+    local t = 0; if r then for _, n in pairs(r.dias) do t = t + n end end
+    return o, s, t
+end
 function D.contaMinutos(m, id) if m > 0 and id then local r = rit(id); r.min = (V(r.min) or 0) + m end if m > 0 then local d = hoje(); d.min = math.floor(((V(d.min) or 0) + m) * 4 + .5) / 4; D.metaOk() end end
 -- reler a mesma página no mesmo dia não conta de novo
 function D.contaPaginas(id, de, ate)
@@ -105,11 +119,23 @@ function D.contaPaginas(id, de, ate)
 end
 function D.metaOk() local d, m = hoje(), D.metas(); if V(d.ok) or D.lido(B.dia()) < m[m.u] then return false end d.ok = 1; return true end
 function D.salvaDias() D.salvaBib(); B.gravaJson(arq("dados", "_pg"), D.pg); B.gravaJson(arq("dados", "_ritmo"), D.rit) end
--- terminados neste ano; os de melhor nota primeiro e, no empate, o terminado por último
-function D.lidosDoAno()
-    local y, l = os.date("%Y"), {}; for _, d in pairs(D.livros) do local u = 0; for _, t in ipairs(d.livro.reads or {}) do if os.date("%Y", math.floor(t / 1000)) == y then u = math.max(u, t) end end if u > 0 then l[#l + 1] = { b = d.livro, u = u } end end
+-- terminados no ano (o de agora, se não disser qual); os de melhor nota primeiro e, no empate, o terminado por último
+function D.lidosDoAno(ano)
+    local y, l = tostring(ano or os.date("%Y")), {}; for _, d in pairs(D.livros) do local u = 0; for _, t in ipairs(d.livro.reads or {}) do if os.date("%Y", math.floor(t / 1000)) == y then u = math.max(u, t) end end if u > 0 then l[#l + 1] = { b = d.livro, u = u } end end
     table.sort(l, function(a, c) local x, z = V(a.b.nota) or 0, V(c.b.nota) or 0; if x ~= z then return x > z end if a.u ~= c.u then return a.u > c.u end return a.b.id < c.b.id end)
     local o = {}; for i, x in ipairs(l) do o[i] = x.b end return o
+end
+-- primeiro ano com algum livro terminado ou dia de leitura
+function D.primeiroAno()
+    local m = tonumber(os.date("%Y")); for _, d in pairs(D.livros) do for _, t in ipairs(d.livro.reads or {}) do local y = tonumber(os.date("%Y", math.floor(t / 1000))); if y > 1970 then m = math.min(m, y) end end end
+    for k, q in pairs(D.bib.dias or {}) do if (V(q.n) or 0) > 0 or (V(q.min) or 0) > 0 then m = math.min(m, tonumber(k:sub(1, 4)) or m) end end return m
+end
+-- os dias do ano: 2 com a meta batida, 1 com leitura; e os totais
+function D.diasDoAno(ano)
+    local o = { dia = {}, lidos = 0, metas = 0, seguidos = 0 }; local t0 = os.time{ year = ano, month = 1, day = 1, hour = 12 }; o.t0 = t0; o.n = math.floor((os.time{ year = ano + 1, month = 1, day = 1, hour = 12 } - t0) / 86400 + .5); local s = 0
+    for i = 0, o.n - 1 do local q = D.bib.dias and D.bib.dias[os.date("%Y-%m-%d", os.time{ year = ano, month = 1, day = 1 + i, hour = 12 })]; local leu = q and ((V(q.n) or 0) > 0 or (V(q.min) or 0) > 0)
+        if leu then s = s + 1; o.lidos = o.lidos + 1; o.dia[i] = 1; if V(q.ok) and V(q.ok) ~= 0 then o.dia[i] = 2; o.metas = o.metas + 1 end o.seguidos = math.max(o.seguidos, s) else s = 0 end end
+    return o
 end
 function D.termina(b, nota)
     if nota then b.nota = nota end; D.rit[b.id] = nil; B.gravaJson(arq("dados", "_ritmo"), D.rit)

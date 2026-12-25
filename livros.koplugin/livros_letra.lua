@@ -17,7 +17,9 @@ local GAMA = { 15, 20, 25, 30, 36 }
 local PALAVRA = { { 95, 75 }, { 112, 88 }, { 130, 100 }, { 150, 115 } }
 local ORDEM = { "Bookerly", "Literata", "Amazon Ember", "Lora", "Inter", "Atkinson", "Caecilia", "Palatino", "Baskerville", "Georgia", "Futura", "Helvetica", "Noto Serif", "Lexend", "OpenDyslexic" }
 
-function A.le() local a, o = B.aj("leitura") or {}, {}; for k, v in pairs(BASE) do local x = B.v(a[k]); if x == nil then x = v end o[k] = x end if not T.arquivo(o.fonte) then o.fonte = BASE.fonte end return o end
+-- desligado (false) e zero são escolhas da pessoa; só o que falta volta ao padrão
+local function dado(x) if x ~= B.nulo then return x end end
+function A.le() local a, o = B.aj("leitura") or {}, {}; for k, v in pairs(BASE) do local x = dado(a[k]); if type(x) ~= type(v) then x = v end o[k] = x end if not T.arquivo(o.fonte) then o.fonte = BASE.fonte end return o end
 local function lembra(t) local a = B.aj("leitura") or B.objeto{}; for k, v in pairs(t) do a[k] = v end B.aj("leitura", a) end
 -- o que o KOReader não tem como botão vai como estilo do livro
 function A.css(o)
@@ -25,7 +27,7 @@ function A.css(o)
     if o.alin == "l" then p("p { text-align: left !important; }") elseif o.alin == "c" then p("p, p.p { text-align: center !important; text-indent: 0 !important; }") end
     if o.par > 0 then p(("p { margin-bottom: %.2fem !important; }"):format(o.par * .3)) end
     if o.let > 0 then p(("p { letter-spacing: %.2fem !important; }"):format(o.let * .02)) end
-    if not o.hif then p("p { hyphens: none !important; }") end
+    if not o.hif then p("* { hyphens: none !important; }") end
     return table.concat(c, "\n")
 end
 -- antes de abrir: grava tudo nas opções do livro
@@ -70,7 +72,7 @@ function A.abre(ui, fechou, mudou)
             for i, t in ipairs(TEMAS) do local x, Y = 20 + ((i - 1) % 2) * 284, y + 16 + math.floor((i - 1) / 2) * 82; p:caixa(x, Y, 276, 72, { r = 14, traco = at[i] and 4 or 2 }); p:txt(x + 38, Y + 47, "Aa", "L4", 16 + (i == 1 and 6 or i == 2 and 2 or i == 3 and 8 or 13), { al = "c" }); p:txt(x + 76, Y + 32, t[1], "I7", 15.5, { max = 190 }); p:txt(x + 76, Y + 53, t[2], "I4", 13.5, { max = 192 })
                 p:zona(x, Y, 276, 72, function() local n = {}; for _, k in ipairs(DOTEMA) do local v = t[3][k]; if v == nil then v = BASE[k] end n[k] = v end muda(n) end) end
             local meu = B.aj("tema"); local Y = y + 188; p:ret(20, Y, 560, 1, T.CLARO); p:txt(20, Y + 40, "Meu tema", "I6", 15.5)
-            p:bot(300, Y + 16, 136, 38, meu and "Usar" or "Vazio", meu and function() local n = {}; for k in pairs(BASE) do local v = B.v(meu[k]); if v ~= nil then n[k] = v end end muda(n) end)
+            p:bot(300, Y + 16, 136, 38, meu and "Usar" or "Vazio", meu and function() local n = {}; for k in pairs(BASE) do local v = dado(meu[k]); if v ~= nil then n[k] = v end end muda(n) end)
             p:bot(444, Y + 16, 136, 38, "Salvar atual", function() local n = B.objeto{}; for k, v in pairs(o) do n[k] = v end B.aj("tema", n); self:refaz() end)
             p:txt(20, Y + 74, "O seu tema guarda também a fonte e as melhorias.", "I4", 13.5, { cor = T.CINZA })
         elseif A.aba == "fonte" then

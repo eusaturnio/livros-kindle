@@ -26,31 +26,40 @@ function R.livro()
     return m and m.id
 end
 
-local MES = { "jan.", "fev.", "mar.", "abr.", "maio", "jun.", "jul.", "ago.", "set.", "out.", "nov.", "dez." }
-local function numeros(b)
-    local r = D.ritmo(b.id); local c, n = D.conta(b), D.paginaDe(b, V(b.pos) or 0); local lido = D.situacao(b) == "lido"; local falta = lido and 0 or math.max(0, c - n)
-    local fim = "–"; if lido then fim = "Lido" elseif c > 0 and r.porDia and r.porDia > 0 then local d = math.ceil(falta / r.porDia); if d < 1 then fim = "Hoje" elseif d == 1 then fim = "Amanhã" elseif d < 330 then local q = os.date("*t", os.time() + d * 86400); fim = q.day .. " de " .. MES[q.month] end end
-    local m = math.floor(r.min); local tempo = m < 1 and "–" or m < 60 and m .. " min" or math.floor(m / 60) .. "h" .. (m % 60 > 0 and " " .. m % 60 .. "min" or "")
-    return { { tostring(r.hoje), r.hoje == 1 and "página hoje" or "páginas hoje" }, { r.porDia and B.num(math.max(1, math.floor(r.porDia + .5))) or "–", "páginas por dia" }, { c > 0 and B.num(falta) or "–", falta == 1 and "página restante" or "páginas restantes" },
-        { tempo, "de leitura" }, { r.dias and B.pl(r.dias, "dia", "dias") or "–", "com este livro" }, { fim, "fim previsto" } }, n, c
-end
+local MES = { "janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro" }
+local SEM = { "dom", "seg", "ter", "qua", "qui", "sex", "sáb" }
+local function horas(m) m = math.floor(m + .5); if m < 60 then return math.max(1, m) .. " min" end return math.floor(m / 60) .. "h" .. (m % 60 > 0 and " " .. m % 60 .. "min" or "") end
 local function ultimas(b)
     local l = {}; for _, m in ipairs(b.marks or {}) do if V(m.s) and m.s:find("%S") and D.SENTIDO[m.c] then l[#l + 1] = m end end
     table.sort(l, function(x, y) local p, q = V(x.t) or 0, V(y.t) or 0; if p ~= q then return p > q end return (V(x.a) or 0) > (V(y.a) or 0) end); return { l[1], l[2] }
 end
+-- três frases sobre a leitura: quando termina, o ritmo e a constância. Datas por extenso, porque a tela fica parada enquanto o Kindle dorme
+local function frases(b, k, seguidos, lidas)
+    local r = D.ritmo(b.id); local c, n = D.total(b), D.pag(b, V(b.pos) or 0); local falta = math.max(0, c - n); local por = r.porDia and r.porDia * k; local o = {}
+    local tempo = r.min >= 5 and lidas >= 3 and falta > 0 and "Faltam cerca de " .. horas(r.min / (lidas * k) * falta)
+    if D.situacao(b) == "lido" then o[1] = { "check", "Livro terminado", V(b.nota) and V(b.nota) > 0 and "sua nota: " .. B.notaTxt(b.nota) or "falta dar a sua nota" }
+    elseif c < 1 then o[1] = { "mark", "Leitura em andamento", "sem total de páginas" }
+    else local d = por and por > 0 and math.ceil(falta / por); if d and d < 330 then local q = os.date("*t", os.time() + d * 86400); o[1] = { "mark", "Termina em " .. (q.day == 1 and "1º" or q.day) .. " de " .. MES[q.month], tempo and tempo:gsub("^F", "f") or "faltam " .. B.pl(falta, "página", "páginas") } else o[1] = { "mark", (falta == 1 and "Falta " or "Faltam ") .. B.pl(falta, "página", "páginas"), "a previsão vem com a leitura" } end end
+    o[2] = { "book", por and B.pl(math.max(1, math.floor(por + .5)), "página", "páginas") .. " por dia" or "Ritmo ainda sem conta", r.min >= 1 and horas(r.min) .. " de leitura até aqui" or "leia um pouco para começar" }
+    o[3] = seguidos > 1 and { "star", seguidos .. " dias seguidos", "lendo este livro" } or { "star", r.dias and B.pl(r.dias, "dia", "dias") .. " com este livro" or "Leitura nova", seguidos == 1 and "um dia seguido até agora" or "a sequência começa hoje" }
+    return o
+end
+-- Vitrine: o livro em 3D na frente da porcentagem gigante; embaixo, a semana, a previsão e as últimas marcações
 function R.estat(p, id)
-    local b = D.livros[id].livro; local sobra = math.max(0, T.altura() - 797); local y = math.min(12, sobra / 3)
-    C.sozinho(p, id, 0, y, 600, 318); y = y + 354
-    local tam = 24; while tam > 17 and p:largura(b.title, "L7", tam) > 540 do tam = tam - 1 end
-    p:txt(300, y, b.title, "L7", tam, { al = "c", max = 548 }); p:txt(300, y + 22, V(b.author) or "Autor desconhecido", "I4", 15.5, { al = "c", max = 500 })
-    local num, n, c = numeros(b); local pc = D.situacao(b) == "lido" and 100 or D.pct(b); p:barra(24, y + 38, 552, pc); p:txt(24, y + 72, pc .. "% lido", "I7", 15); if c > 0 then p:txt(576, y + 72, pc == 100 and B.pl(c, "página", "páginas") or "Página " .. B.num(n) .. " de " .. B.num(c), "I5", 15, { al = "r" }) end
-    y = y + 86; p:caixa(24, y, 552, 132, { r = 18, traco = 2, cor = T.CLARO })
-    for i, e in ipairs(num) do local k, l = (i - 1) % 3, math.floor((i - 1) / 3); local cx, Y = 116 + k * 184, y + l * 64; p:txt(cx, Y + 33, e[1], "I7", 21, { al = "c", max = 172 }); p:txt(cx, Y + 53, e[2], "I4", 13.5, { al = "c", max = 172, cor = T.CINZA }); if k > 0 then p:ret(24 + k * 184, Y + 18, 1, 34, T.CLARO) end end
-    y = y + 162; local m = B.aj("descansoMarcas") ~= false and ultimas(b) or {}
+    local b = D.livros[id].livro; local sobra = math.max(0, T.altura() - 797); local hero = 374 + math.min(60, sobra); local pc = D.situacao(b) == "lido" and 100 or D.pct(b)
+    C.vitrine(p, id, pc .. "%", 600.5, hero, T.cor(0xDA)); local y = hero - 30; p:caixa(0, y, 601, 60, { r = 26, fundo = T.BRANCO })
+    local tam = 27; while tam > 17 and p:largura(b.title, "L7", tam) > 540 do tam = tam - 1 end
+    local c, n = D.total(b), D.pag(b, V(b.pos) or 0); p:txt(300, y + 44, b.title, "L7", tam, { al = "c", max = 548 }); p:txt(300, y + 68, pc == 100 and (c > 0 and "Lido, " .. B.pl(c, "página", "páginas") or "Lido") or pc .. "% lido" .. (c > 0 and ", página " .. B.num(n) .. " de " .. B.num(c) or ""), "I6", 15.5, { al = "c" })
+    -- páginas de cada dia
+    local k = c > 0 and D.conta(b) > 0 and c / D.conta(b) or 1; local dias, seg, lidas = D.semana(id); local mx = 1; for _, d in ipairs(dias) do d.v = d.n > 0 and math.max(1, math.floor(d.n * k + .5)) or 0; mx = math.max(mx, d.v) end
+    local base = y + 216; p:txt(24, y + 110, "Páginas na semana", "I7", 15.5)
+    for i, d in ipairs(dias) do local x = 24 + (i - 1) * 36; local h = d.v > 0 and math.max(6, d.v / mx * 70) or 3; p:caixa(x, base - h, 26, h, { r = math.min(6, h / 2), fundo = i == 7 and T.PRETO or T.cor(0xB4) }); if d.v > 0 then p:txt(x + 13, base - 6 - h, tostring(d.v), "I6", 13, { al = "c", max = 35 }) end p:txt(x + 13, base + 18, SEM[d.d], i == 7 and "I7" or "I4", 13, { al = "c" }) end
+    p:ret(300, y + 96, 1, 138, T.CLARO)
+    for i, e in ipairs(frases(b, k, seg, lidas)) do local Y = y + 102 + (i - 1) * 47; p:caixa(322, Y, 34, 34, { r = 17, fundo = T.cor(0xE6) }); p:ico(e[1], 330, Y + 8, 18); p:txt(368, Y + 14, e[2], "I7", 15.5, { max = 212 }); p:txt(368, Y + 32, e[3], "I4", 13.5, { max = 212, cor = T.CINZA }) end
+    p:ret(24, y + 254, 552, 1, T.CLARO); y = y + 268; local m = B.aj("descansoMarcas") ~= false and ultimas(b) or {}
     if #m > 0 then
-        p:txt(24, y, #m == 1 and "Última marcação" or "Últimas marcações", "I7", 16); y = y + 14
-        for _, x in ipairs(m) do local s = "“" .. x.s:gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "") .. "”"; local h = p:par(42, y, 534, s, "L4", 16, { linhas = #m == 1 and 5 or 2, lh = .36 }); p:caixa(24, y + 3, 6, h + 18, { r = 3, fundo = T.cor(0xB4) }); p:txt(42, y + h + 17, "Página " .. B.num(D.paginaDe(b, b.kind == "texto" and x.a or (V(x.pg) or x.a + 1) - 1)), "I4", 13.5, { cor = T.CINZA }); y = y + h + 32 end
-    elseif V(b.desc) then p:txt(24, y, "Sinopse", "I7", 16); p:par(24, y + 14, 552, (b.desc:gsub("%s+", " ")), "L4", 16, { linhas = 6, lh = .36 }) end
+        for _, x in ipairs(m) do local s = "“" .. x.s:gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "") .. "”"; local h = p:par(42, y, 534, s, "L4", 16, { linhas = #m == 1 and 5 or 2, lh = .36 }); p:caixa(24, y + 3, 5, h + 17, { r = 2.5, fundo = T.cor(0xB4) }); p:txt(42, y + h + 16, "Página " .. B.num(D.pag(b, b.kind == "texto" and x.a or (V(x.pg) or x.a + 1) - 1)), "I4", 13.5, { cor = T.CINZA }); y = y + h + 33 end
+    elseif V(b.desc) then p:txt(24, y + 18, "Sinopse", "I7", 16); p:par(24, y + 30, 552, (b.desc:gsub("%s+", " ")), "L4", 16, { linhas = 5, lh = .36 }) end
 end
 function R.capa(p, id)
     local b = D.livros[id].livro; local H = T.altura(); p:ret(0, 0, 601, H + 1, T.cor(0x3A)); local w = math.min(600, H / 1.5); local bb = C.bb(id, w); p.bb:blitFrom(bb, T.px(300 - w / 2), math.floor((T.px(H) - bb:getHeight()) / 2), 0, 0, bb:getWidth(), bb:getHeight())

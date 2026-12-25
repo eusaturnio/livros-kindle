@@ -143,16 +143,17 @@ function E.virou()
     r.viradas = (r.viradas or 0) + 1; if r.viradas % 15 == 0 then salvaLogo() end
 end
 
--- o rodapé do KOReader conta as páginas de outro jeito; aqui ele mostra a mesma página do aplicativo
+-- no lugar do rodapé do KOReader: o nome do livro e, à direita, a porcentagem ou as páginas; tocar troca
 local function rodape(f)
     f.paintTo = function(_, bb, x)
         if not r then return end
         local ok, e = pcall(function()
             local b = D.livros[r.id].livro; local h = math.max(f:getHeight(), T.px(26)); local W, H = Screen:getWidth(), Screen:getHeight(); bb:paintRect(x or 0, H - h, W, h, T.BRANCO)
-            local pos = posAgora() or 0; if r.primeira and r.cur then pos = r.cur end; local mg = r.mapa and Screen:scaleBySize(r.ui.document.configurable.h_page_margins[1]) or T.px(24)
-            local p = T.novo(bb); local k = T.escala(); local y = H / k - 10; local c = D.conta(b); local n = D.paginaDe(b, pos); if noFim() then n = c end
-            p:txt(mg / k, y, "Página " .. B.num(n) .. " de " .. B.num(c), "I4", 14, { cor = T.CINZA })
-            local pc = noFim() and 100 or b.kind == "texto" and pos / math.max(1, b.len) * 100 or pos / math.max(1, c - 1) * 100; p:txt((W - mg) / k, y, math.floor(pc + .5) .. "%", "I4", 14, { al = "r", cor = T.CINZA })
+            local pos = posAgora() or 0; if r.primeira and r.cur then pos = r.cur end; local mg = r.mapa and Screen:scaleBySize(r.ui.document.configurable.h_page_margins[1]) or T.px(24); mg = math.max(mg, T.px(14))
+            local p = T.novo(bb); local k = T.escala(); local y = H / k - 10; local c = D.conta(b); local s
+            if B.aj("rodape") == "pag" then s = B.num(noFim() and D.total(b) or D.pag(b, pos)) .. " de " .. B.num(D.total(b))
+            else s = math.floor((noFim() and 100 or b.kind == "texto" and pos / math.max(1, b.len) * 100 or pos / math.max(1, c - 1) * 100) + .5) .. "%" end
+            local L = p:txt((W - mg) / k, y, s, "I5", 14, { al = "r", cor = T.CINZA }); p:txt(mg / k, y, b.title, "I4", 14, { cor = T.CINZA, max = math.max(60, (W - 2 * mg) / k - L - 18) })
         end); if not ok then logger.dbg("Livros: rodapé", e) end
     end
     UIManager:setDirty(r.ui.dialog, "ui")
@@ -180,6 +181,7 @@ function E.liga(ui)
     end } }
     -- deslizar do alto para baixo: o painel do Livros no lugar do menu do KOReader, que continua no toque e nos três pontos
     ui:registerTouchZones{ { id = "livros_painel", ges = "swipe", screen_zone = { ratio_x = 0, ratio_y = 0, ratio_w = 1, ratio_h = .125 }, overrides = { "readermenu_ext_swipe", "readermenu_swipe", "rolling_swipe", "paging_swipe" }, handler = function(g) if g.direction ~= "south" then return end E.painel(); return true end } }
+    ui:registerTouchZones{ { id = "livros_rodape", ges = "tap", screen_zone = { ratio_x = .62, ratio_y = .935, ratio_w = .38, ratio_h = .065 }, overrides = { "readerfooter_tap", "readerconfigmenu_ext_tap", "readerconfigmenu_tap", "readerhighlight_tap", "tap_link", "tap_forward", "tap_backward" }, handler = function() B.aj("rodape", B.aj("rodape") == "pag" and "pct" or "pag"); UIManager:setDirty(ui.dialog, "ui"); return true end } }
     r.pronto = true; if ui.view.footer then rodape(ui.view.footer) end return true
 end
 function E.fecha() if not r then return end if r.conta then UIManager:unschedule(r.conta) end if r.t then D.contaMinutos(math.min(os.time() - r.t, 180) / 60, r.id) end E.guarda(); r = nil; E.voltar = true end
@@ -227,7 +229,7 @@ function E.controles()
         p:botIco("left", 12, y - 24, function() vai(n - 1) end, 24); p:botIco("right", 448, y - 24, function() vai(n + 1) end, 24)
         local x0, w = 72, 366; p:caixa(x0, y - 3, w, 6, { r = 3, fundo = T.cor(0xBB) }); local xs = x0 + (n - 1) / math.max(1, c - 1) * w; p:caixa(x0, y - 3, math.max(6, xs - x0), 6, { r = 3, fundo = T.PRETO }); p:caixa(xs - 14, y - 14, 28, 28, { r = 14, fundo = T.PRETO })
         p:zona(x0 - 10, y - 24, w + 20, 48, function(g) vai(math.floor((g.pos.x / T.escala() - x0) / w * (c - 1) + 1.5)) end)
-        p:txt(576, y + 6, B.num(n) .. " de " .. B.num(c), "I6", 15, { al = "r" }); y = y + 54
+        p:txt(576, y + 6, B.num(D.pag(b, pos)) .. " de " .. B.num(D.total(b)), "I6", 15, { al = "r", max = 86 }); y = y + 54
         if pw then p:regua(y, "Brilho", pw:frontlightIntensity(), pw.fl_min, pw.fl_max, 1, function(v) pw:setIntensity(v); UIManager:scheduleIn(.1, function() if self.img then self:refaz() end end) end) end
     end }
     UIManager:show(j)

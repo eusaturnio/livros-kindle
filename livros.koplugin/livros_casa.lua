@@ -93,8 +93,8 @@ function Casa:a_inicio(p)
         local id = b.id; local sin = V(b.desc); alt = sin and 218 or 164
         p:caixa(24, y, 552, alt, { r = 18, traco = 2, cor = T.CLARO }); capa(p, id, 42, y + 16, 88, function() self:ficha(id) end)
         p:txt(148, y + 30, "Lendo", "I6", 14, { cor = T.CINZA }); p:txt(148, y + 57, b.title, "L7", 23, { max = 410 }); p:txt(148, y + 77, autor(b), "I4", 15.5, { max = 410 }); p:zona(148, y + 16, 410, 70, function() self:ficha(id) end)
-        p:barra(148, y + 94, 410, D.pct(b)); local c = D.conta(b)
-        p:txt(148, y + 137, c > 0 and D.pct(b) .. "%, página " .. B.num(D.paginaDe(b, V(b.pos) or 0)) .. " de " .. B.num(c) or "Lendo", "I5", 15, { max = 284 }); p:bot(442, y + 113, 116, 36, D.fisico(b) and "Atualizar" or "Continuar", function() self:le(id) end, { cheio = true })
+        p:barra(148, y + 94, 410, D.pct(b)); local c = D.total(b)
+        p:txt(148, y + 137, c > 0 and D.pct(b) .. "%, página " .. B.num(D.pag(b, V(b.pos) or 0)) .. " de " .. B.num(c) or "Lendo", "I5", 15, { max = 284 }); p:bot(442, y + 113, 116, 36, D.fisico(b) and "Atualizar" or "Continuar", function() self:le(id) end, { cheio = true })
         if sin then p:par(42, y + 162, 516, (sin:gsub("%s+", " ")), "L4", 15.5, { linhas = 2, lh = .4 }) end
     else alt = 92; p:caixa(24, y, 552, alt, { r = 18, traco = 2, cor = T.CLARO }); p:txt(42, y + 38, "Lendo", "I7", 18); p:txt(42, y + 64, "Nenhum livro aberto agora. Toque em uma capa para começar.", "I4", 15, { cor = T.CINZA, max = 516 }) end
     local ha = 158; local ym = self.H - self.bh - 14 - ha; local topo = y + alt
@@ -120,7 +120,7 @@ local function notaC(p, cx, y, v, t) local s = B.notaTxt(v); local L = p:largura
 local function melhores(l) local top = {}; for i = 1, math.min(3, #l) do if (V(l[i].nota) or 0) > 0 then top[#top + 1] = l[i] end end return top, #top == 3 and { 2, 1, 3 } or #top == 2 and { 1, 2 } or { 1 } end
 function Casa:ano(p, x, y, w, h)
     local l = D.lidosDoAno(); p:caixa(x, y, w, h, { r = 18, traco = 2, cor = T.CLARO }); p:txt(x + 18, y + 28, "Lidos em " .. os.date("%Y"), "I7", 15.5)
-    if #l > 0 then p:ico("right", x + w - 28, y + 13, 18); p:zona(x, y, w, h, function() self:abre{ t = "lidos" } end) end
+    if #l > 0 or D.primeiroAno() < tonumber(os.date("%Y")) or next(D.bib.dias or {}) then p:ico("right", x + w - 28, y + 13, 18); p:zona(x, y, w, h, function() self:abre{ t = "lidos" } end) end
     p:txt(x + 18, y + 86, tostring(#l), "I7", #l > 99 and 34 or 44); p:txt(x + 18, y + 108, #l == 1 and "livro" or "livros", "I4", 15)
     local top, ordem = melhores(l)
     if #top == 0 then return p:par(x + 100, y + 50, w - 116, #l > 0 and "Dê uma nota aos livros que terminou para montar o seu pódio." or "Ao terminar um livro e dar uma nota, ele aparece aqui.", "I4", 14.5, { cor = T.CINZA, linhas = 5, lh = .36 }) end
@@ -128,22 +128,64 @@ function Casa:ano(p, x, y, w, h)
 end
 local MESES = { "janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro" }
 function Casa:p_lidos(p, t)
-    local l = D.lidosDoAno(); self:topo(p, "Lidos em " .. os.date("%Y")); p:txt(576, 42, B.pl(#l, "livro", "livros"), "I5", 15.5, { al = "r", cor = T.CINZA }); self.lista = {}; for i, b in ipairs(l) do self.lista[i] = b.id end
-    local top, ordem = melhores(l); local y = 86
+    local agora = tonumber(os.date("%Y")); local ano = t.ano or agora; local l = D.lidosDoAno(ano); self:topo(p, ""); self.lista = {}; for i, b in ipairs(l) do self.lista[i] = b.id end
+    local w0 = p:txt(66, 42, "Lidos em", "I7", 23); local x = 66 + w0 + 10; local function vai(d) t.ano = ano + d; M.pag.lidos = 1; t.tela = 1; self:refaz() end
+    if ano > D.primeiroAno() then p:ico("left", x, 24, 20); p:zona(x - 12, 8, 44, 48, function() vai(-1) end); x = x + 26 end x = x + p:txt(x, 42, tostring(ano), "I7", 23) + 6; if ano < agora then p:ico("right", x, 24, 20); p:zona(x - 10, 8, 48, 48, function() vai(1) end) end
+    p:txt(576, 42, B.pl(#l, "livro", "livros"), "I5", 15.5, { al = "r", cor = T.CINZA }); p:escolha(24, 66, 552, { { "livros", "Livros" }, { "ano", "Meu ano" } }, t.aba or "livros", function(v) t.aba = v; t.tela = 1; self:refaz() end)
+    if t.aba == "ano" then return self:meuAno(p, t, ano, l) end
+    if #l == 0 then return p:par(60, 260, 480, ano == agora and "Nenhum livro terminado em " .. ano .. " ainda. Ao terminar o primeiro, ele aparece aqui." or "Nenhum livro terminado em " .. ano .. ".", "I4", 16.5, { al = "center", cor = T.CINZA }) end
+    local top, ordem = melhores(l); local y = 134
     if #top > 0 then
-        local chao = 344; for i, n in ipairs(ordem) do local b = top[n]; local cx = 300 + (i - (#ordem + 1) / 2) * 170; local W, h = n == 1 and 128 or 104, ({ 62, 44, 30 })[n]
+        local chao = 390; for i, n in ipairs(ordem) do local b = top[n]; local cx = 300 + (i - (#ordem + 1) / 2) * 170; local W, h = n == 1 and 128 or 104, ({ 62, 44, 30 })[n]
             p:caixa(cx - 78, chao - h, 156, h + 14, { r = 14, fundo = T.cor(n == 1 and 0xC8 or 0xDC) }); p:ret(cx - 78, chao, 157, 16, T.BRANCO); C.poe(p, b.id, cx - W / 2, chao - h - W * 1.5 - 3, W); selo(p, cx, chao - h - 2, 15, n, 17)
-            local a = p:par(cx - 76, chao + 10, 152, b.title, "I7", 14.5, { al = "center", linhas = 2, lh = .22 }); notaC(p, cx, chao + 30 + a, b.nota, 15); p:zona(cx - 80, 70, 160, 356, function() self:ficha(b.id) end) end
-        p:ret(24, chao, 552, 2); y = 440
+            local a = p:par(cx - 76, chao + 10, 152, b.title, "I7", 14.5, { al = "center", linhas = 2, lh = .22 }); notaC(p, cx, chao + 30 + a, b.nota, 15); p:zona(cx - 80, 114, 160, 356, function() self:ficha(b.id) end) end
+        p:ret(24, chao, 552, 2); y = 484
     elseif #l > 0 then y = y + p:par(24, y - 10, 552, "Dê uma nota aos livros para montar o seu pódio.", "I4", 16, { cor = T.CINZA }) + 24 end
     local r = {}; for i = #top + 1, #l do r[#r + 1] = l[i] end if #r == 0 then return end
     p:txt(24, y, #top > 0 and "Também lidos" or "Terminados", "I7", 17); y = y + 14; local cabe = math.floor((self.H - 8 - y) / 74); if #r > cabe then cabe = math.max(1, math.floor((self.H - 52 - y) / 74)) end
-    local n = math.ceil(#r / cabe); local a, ir = self:pg("lidos", n); local ano = os.date("%Y")
+    local n = math.ceil(#r / cabe); local a, ir = self:pg("lidos", n); ano = tostring(ano)
     for i = 1, cabe do local b = r[(a - 1) * cabe + i]; if b then
         local u = 0; for _, x in ipairs(b.reads or {}) do if os.date("%Y", math.floor(x / 1000)) == ano then u = math.max(u, x) end end
         p:ret(24, y, 552, 1, T.CLARO); C.poe(p, b.id, 24, y + 9, 36); p:txt(76, y + 31, b.title, "I6", 16, { max = 390 }); p:txt(76, y + 52, autor(b) .. " · " .. MESES[tonumber(os.date("%m", math.floor(u / 1000)))], "I4", 14.5, { cor = T.CINZA, max = 390 }); p:zona(24, y, 552, 74, function() self:ficha(b.id) end)
         if (V(b.nota) or 0) > 0 then local s = B.notaTxt(b.nota); local L = p:txt(576, y + 42, s, "I6", 16, { al = "r" }); p:ico("star", 576 - L - 20, y + 28, 15.5) else p:bot(484, y + 20, 92, 34, "Dar nota", function() self:nota(b.id) end, { t = 14 }) end y = y + 74 end end
     p:ret(24, y, 552, 1, T.CLARO); p:pagina(self.H - 48, a, n, ir)
+end
+local sugeridos
+-- o ano de leitura em duas telas: como foi e o gosto da pessoa
+function Casa:meuAno(p, t, ano, l)
+    local tela = t.tela or 1; self.lado = function(_, d) local n = tela + d; if n >= 1 and n <= 2 then t.tela = n; self:refaz() end end
+    for i = 1, 2 do p:caixa(300 + (i - 1.5) * 20 - 5, self.H - 20, 10, 10, { r = 5, fundo = i == tela and T.PRETO or T.cor(0xC4) }) end p:zona(240, self.H - 44, 120, 44, function() t.tela = 3 - tela; self:refaz() end)
+    local function vezes(b) local n = 0; for _, x in ipairs(b.reads or {}) do if os.date("%Y", math.floor(x / 1000)) == tostring(ano) then n = n + 1 end end return n end
+    if tela == 1 then
+        p:caixa(24, 120, 552, 236, { r = 26, fundo = T.cor(0xDA) }); local tt = 200 * 500 / p:largura(tostring(ano), "I7", 200); p:txt(300, 238 + tt * .36, tostring(ano), "I7", tt, { al = "c", cor = T.BRANCO })
+        local top = {}; for i = 1, math.min(3, #l) do top[i] = l[i] end; local ordem = #top == 3 and { 2, 3, 1 } or #top == 2 and { 2, 1 } or { 1 }; local px = #top == 3 and { 300, 176, 424 } or #top == 2 and { 236, 372 } or { 300 }
+        if #top > 0 then for _, n in ipairs(ordem) do local W = n == 1 and 132 or 104; local X, Y = px[n] - W / 2, 238 - W * .75; p:caixa(X + 8, Y + 8, W, W * 1.5, { r = 2, fundo = T.cor(0xB0) }); capa(p, top[n].id, X, Y, W, function() self:ficha(top[n].id) end) end end
+        local pgs, som, qt = 0, 0, 0; for _, b in ipairs(l) do pgs = pgs + D.total(b) * vezes(b); if (V(b.nota) or 0) > 0 then som = som + b.nota; qt = qt + 1 end end
+        local ant = #D.lidosDoAno(ano - 1); local df = #l - ant; local s = {}; if ant > 0 and #l > 0 then s[1] = df == 0 and "O mesmo tanto que em " .. (ano - 1) or B.pl(math.abs(df), "livro", "livros") .. (df > 0 and " a mais que em " or " a menos que em ") .. (ano - 1) end if qt > 0 then s[#s + 1] = "Nota média: " .. B.dec1(som / qt) end
+        p:txt(300, 396, #l == 0 and "Nenhum livro terminado ainda" or "Você leu " .. B.pl(#l, "livro", "livros") .. (pgs > 0 and " e " .. B.pl(pgs, "página", "páginas") or ""), "L7", #l > 99 and 22 or 25, { al = "c", max = 552 }); p:txt(300, 421, #s > 0 and table.concat(s, ". ") or "Os seus dias de leitura estão aqui embaixo", "I4", 15.5, { al = "c", max = 552, cor = T.CINZA })
+        local q, m = D.diasDoAno(ano), D.metas(); local y = 442; p:ret(24, y, 552, 1, T.CLARO); p:txt(24, y + 36, "Metas alcançadas", "I7", 17); p:txt(576, y + 36, "Meta de hoje: " .. m[m.u] .. (m.u == "pag" and " páginas" or " minutos"), "I4", 14.5, { al = "r", cor = T.CINZA })
+        K.anel(p, 78, y + 106, 44, q.lidos > 0 and q.metas / q.lidos or 0); p:txt(78, y + 113, math.floor((q.lidos > 0 and q.metas / q.lidos or 0) * 100 + .5) .. "%", "I7", 20, { al = "c" })
+        for i, e in ipairs{ { q.metas, "meta batida", "metas batidas" }, { q.lidos, "dia de leitura", "dias de leitura" }, { q.seguidos, "dia seguido", "dias seguidos" } } do local cx = 222 + (i - 1) * 134; p:txt(cx, y + 104, tostring(e[1]), "I7", 30, { al = "c" }); p:txt(cx, y + 128, e[1] == 1 and e[2] or e[3], "I4", 14, { al = "c", cor = T.CINZA }); if i > 1 then p:ret(cx - 67, y + 80, 1, 48, T.CLARO) end end
+        y = y + 172; local d0 = tonumber(os.date("%w", q.t0)); local cols = math.ceil((q.n + d0) / 7); local passo = 552 / cols
+        for d = 0, q.n - 1 do local k = d + d0; p:caixa(24 + math.floor(k / 7) * passo, y + (k % 7) * 12, 8.4, 9.6, { r = 2, fundo = T.cor(q.dia[d] == 2 and 0x10 or q.dia[d] == 1 and 0x94 or 0xE4) }) end
+        for i = 1, 12 do local k = math.floor((os.time{ year = ano, month = i, day = 1, hour = 12 } - q.t0) / 86400 + .5) + d0; p:txt(24 + math.floor(k / 7) * passo, y + 101, MESES[i]:sub(1, 3), "I4", 13, { cor = T.CINZA }) end
+        local x = 24; for _, e in ipairs{ { 0x10, "Meta batida" }, { 0x94, "Leu um pouco" }, { 0xE4, "Sem leitura" } } do p:caixa(x, y + 114, 11, 11, { r = 2.5, fundo = T.cor(e[1]) }); x = x + 36 + p:txt(x + 17, y + 124.5, e[2], "I4", 13.5, { cor = T.CINZA }) end
+        return
+    end
+    if #l == 0 then return p:par(60, 300, 480, "Quando você terminar um livro em " .. ano .. ", os seus gêneros, autores e sugestões aparecem aqui.", "I4", 16.5, { al = "center", cor = T.CINZA }) end
+    local gn, gl, an, al, longo = {}, {}, {}, {}, l[1]
+    for _, b in ipairs(l) do for _, g in ipairs(b.genres or {}) do if not gn[g] then gn[g] = 0; gl[#gl + 1] = g end gn[g] = gn[g] + 1 end; if V(b.author) then local a = b.author; if not an[a] then an[a] = { n = 0, b = b }; al[#al + 1] = a end an[a].n = an[a].n + 1 end; if D.total(b) > D.total(longo) then longo = b end end
+    local ig, ia = {}, {}; for i, g in ipairs(gl) do ig[g] = i end for i, a in ipairs(al) do ia[a] = i end; table.sort(gl, function(a, b) if gn[a] ~= gn[b] then return gn[a] > gn[b] end return ig[a] < ig[b] end); table.sort(al, function(a, b) if an[a].n ~= an[b].n then return an[a].n > an[b].n end return ia[a] < ia[b] end)
+    local y = 120; p:caixa(24, y, 552, 236, { r = 26, fundo = T.cor(0xEA) }); p:txt(44, y + 36, "Gênero do ano", "I5", 15, { cor = T.CINZA })
+    if #gl == 0 then p:txt(44, y + 72, "Ainda sem gênero", "L7", 28); p:txt(44, y + 112, "Os livros deste ano não têm gênero", "I4", 15.5, { max = 512 }); p:txt(44, y + 136, "cadastrado no aplicativo Livros.", "I4", 15.5, { max = 512 }) else
+        local tg = 34; while tg > 20 and p:largura(gl[1], "L7", tg) > 505 do tg = tg - 1 end p:txt(44, y + 72, gl[1], "L7", tg, { max = 512 })
+        for i = 1, math.min(4, #gl) do local Y = y + 94 + (i - 1) * 33; p:txt(44, Y + 18, gl[i], i == 1 and "I7" or "I5", 15, { max = 142 }); p:caixa(196, Y + 3, 316, 20, { r = 10, fundo = T.cor(0xD6) }); p:caixa(196, Y + 3, math.max(20, 316 * gn[gl[i]] / gn[gl[1]]), 20, { r = 10, fundo = i == 1 and T.PRETO or T.cor(0x8C) }); p:txt(556, Y + 18, tostring(gn[gl[i]]), "I7", 15.5, { al = "r" }) end end
+    y = 370; local function cartao(x, b, a1, a2, a3) p:caixa(x, y, 270, 100, { r = 20, traco = 2, cor = T.CLARO }); C.poe(p, b.id, x + 16, y + 14, 48); p:txt(x + 80, y + 32, a1, "I4", 14, { cor = T.CINZA }); p:txt(x + 80, y + 56, a2, "I7", 15.5, { max = 178 }); p:txt(x + 80, y + 77, a3, "I4", 14, { max = 178, cor = T.CINZA }); p:zona(x, y, 270, 100, function() self:ficha(b.id) end) end
+    if al[1] then cartao(24, an[al[1]].b, "Autor mais lido", al[1], B.pl(an[al[1]].n, "livro", "livros")) end if D.total(longo) > 0 then cartao(al[1] and 306 or 24, longo, "Livro mais longo", longo.title, B.pl(D.total(longo), "página", "páginas")) end
+    y = 484; p:txt(24, y + 26, "Parecidos com o que você gostou", "I7", 17); local sg = sugeridos(l)
+    if #sg == 0 then p:par(24, y + 40, 552, "Quando houver na sua estante livros ainda não lidos parecidos com estes, eles aparecem aqui.", "I4", 15, { cor = T.CINZA }) else
+        p:txt(24, y + 48, "Da sua estante, ainda não lidos", "I4", 14.5, { cor = T.CINZA }); local lista = {}; for i = 1, math.min(5, #sg) do lista[i] = sg[i].id end
+        for i = 1, math.min(5, #sg) do local b = sg[i]; local X = 24 + (i - 1) * 113.4; C.poe(p, b.id, X, y + 64, 98); p:par(X, y + 217, 104, b.title, "I6", 13.5, { linhas = 3, lh = .22 }); p:zona(X, y + 60, 108, 196, function() self:abre{ t = "ficha", id = b.id, lista = lista } end) end end
 end
 function K.anel(p, cx, cy, r, v)
     local X, Y, a, b = T.px(cx), T.px(cy), T.px(r), T.px(r - 9); v = math.max(0, math.min(1, v)); local cinza, preto = T.cor(0xD0), T.PRETO
@@ -226,8 +268,8 @@ function Casa:procura()
     local q = B.dobra(M.q:gsub("^%s+", ""):gsub("%s+$", "")); local o = {}; if #q < 2 then M.achados = nil; return self:refaz() end
     local tds = D.todos(); local function corta(s) return (s:gsub("%s+", " ")) end
     if M.qk == "tudo" or M.qk == "livros" then for _, b in ipairs(tds) do if B.dobra(b.title .. " " .. autor(b) .. " " .. table.concat(b.genres or {}, " ")):find(q, 1, true) then o[#o + 1] = { id = b.id, a = junta(autor(b), D.status(b)), b = b.title } end end end
-    if M.qk == "tudo" or M.qk == "marcas" then for _, b in ipairs(tds) do for _, m in ipairs(b.marks or {}) do for i, s in ipairs{ V(m.s) or "", V(m.nt) or "" } do local d = B.dobra(s); local k = d:find(q, 1, true); if k then local u = B.u16(d:sub(1, k - 1)); local n = B.u16(q); o[#o + 1] = { id = b.id, pos = m.a, a = b.title .. (i == 1 and ", marcação" or ", observação") .. " na página " .. D.paginaDe(b, m.a), antes = corta(B.pedaco(s, math.max(0, u - 24), u)), achado = B.pedaco(s, u, u + n), depois = corta(B.pedaco(s, u + n, u + n + 60)) } end end end end end
-    if M.qk == "tudo" or M.qk == "texto" then for _, b in ipairs(tds) do if #o > 60 then break end if b.kind == "texto" and D.pronto(b.id) then for _, x in ipairs(L.busca(b.id, q, 6)) do o[#o + 1] = { id = b.id, pos = x.pos, a = b.title .. ", página " .. D.paginaDe(b, x.pos), antes = x.antes, achado = x.achado, depois = x.depois } end end end end
+    if M.qk == "tudo" or M.qk == "marcas" then for _, b in ipairs(tds) do for _, m in ipairs(b.marks or {}) do for i, s in ipairs{ V(m.s) or "", V(m.nt) or "" } do local d = B.dobra(s); local k = d:find(q, 1, true); if k then local u = B.u16(d:sub(1, k - 1)); local n = B.u16(q); o[#o + 1] = { id = b.id, pos = m.a, a = b.title .. (i == 1 and ", marcação" or ", observação") .. " na página " .. B.num(D.pag(b, m.a)), antes = corta(B.pedaco(s, math.max(0, u - 24), u)), achado = B.pedaco(s, u, u + n), depois = corta(B.pedaco(s, u + n, u + n + 60)) } end end end end end
+    if M.qk == "tudo" or M.qk == "texto" then for _, b in ipairs(tds) do if #o > 60 then break end if b.kind == "texto" and D.pronto(b.id) then for _, x in ipairs(L.busca(b.id, q, 6)) do o[#o + 1] = { id = b.id, pos = x.pos, a = b.title .. ", página " .. B.num(D.pag(b, x.pos)), antes = x.antes, achado = x.achado, depois = x.depois } end end end end
     M.achados = o; M.pag.buscar = 1; collectgarbage(); self:refaz()
 end
 function Casa:a_buscar(p)
@@ -259,7 +301,7 @@ function Casa:p_ficha(p, t)
     p:txt(300, y + 46, b.title, "L7", tam, { al = "c", max = 480 }); local w = p:txt(294, y + 73, autor(b), "I5", 16.5, { al = "c", max = 440 }); p:ico("right", 298 + w / 2, y + 58, 17); p:zona(150, y + 52, 300, 32, function() M.aut = autor(b); M.gen = nil; M.st = ""; B.aj("vista", "grade"); M.pag.estante = 1; self:vai("estante") end)
     local pu = pub(b); local s = junta(pu and B.dec1(pu) .. (V(b.pub.n) and " (" .. B.num(b.pub.n) .. ")" or ""), (b.genres or {})[1], V(b.nota) and "Sua nota: " .. B.notaTxt(b.nota))
     if s ~= "" then w = p:txt(300 + (pu and 11 or 0), y + 100, s, "I5", 15.5, { al = "c", max = 440 }); if pu then p:ico("star", 300 - w / 2 - 12, y + 86, 17) end end
-    p:caixa(58, yp, 484, hp, { r = 22, traco = 2 }); local c = D.conta(b); p:txt(74, yp + 31, junta(V(b.fmt) or "", c > 0 and B.pl(c, "página", "páginas"), V(b.year) and tostring(b.year)), "I5", 15, { max = 380 }); p:txt(526, yp + 31, rd and D.pct(b) .. "%" or D.status(b), "I7", 15, { al = "r" })
+    p:caixa(58, yp, 484, hp, { r = 22, traco = 2 }); local c = D.total(b); p:txt(74, yp + 31, junta(V(b.fmt) or "", c > 0 and B.pl(c, "página", "páginas"), V(b.year) and tostring(b.year)), "I5", 15, { max = 380 }); p:txt(526, yp + 31, rd and D.pct(b) .. "%" or D.status(b), "I7", 15, { al = "r" })
     local yb = yp + 46; if rd then p:barra(74, yp + 44, 452, D.pct(b)); yb = yp + 68 end
     local rec = D.recs["c:" .. id]; p:bot(74, yb, 452, 44, lerT(b) .. (not D.pronto(id) and not D.fisico(b) and rec and " (baixar " .. B.tam(rec.tam) .. ")" or ""), function() self:le(id) end, { cheio = true, t = 16 })
     p:bot(74, yb + 54, 246, 40, "Mais informações", function() self:abre{ t = "info", id = id } end); local nm = cheia(b.marks) + cheia(b.fitas); p:bot(330, yb + 54, 196, 40, "Marcações" .. (nm > 0 and "  " .. nm or ""), function() self:abre{ t = "marcas", id = id } end)
@@ -277,13 +319,27 @@ end
 -- ---------- Mais informações ----------
 local VAZIAS = {}; for w in ("sobre entre depois antes quando ainda outros outras muito muitos todos todas nesta neste desta deste seu sua seus suas como para pela pelo mais livro livros historia autor obra anos vida mundo grande tambem onde qual with from that this about their book story"):gmatch("%S+") do VAZIAS[w] = true end
 local function termos(b) local o = {}; for w in B.dobra(b.title .. " " .. (V(b.desc) or "")):gmatch("%w+") do if #w > 4 and not VAZIAS[w] then o[w] = true end end return o end
-local function parecidos(b)
+local function semelhantes(b)
     local n, tds = {}, D.todos(); for _, x in ipairs(tds) do for _, g in ipairs(x.genres or {}) do n[g] = (n[g] or 0) + 1 end end
     local meus, tt, o = {}, termos(b), {}; for _, g in ipairs(b.genres or {}) do meus[g] = true end
     for _, x in ipairs(tds) do if x.id ~= b.id and not (V(b.author) and B.dobra(autor(x)) == B.dobra(autor(b))) then
         local s, c, k = 0, 0, 0; for _, g in ipairs(x.genres or {}) do if meus[g] then c = c + 1; s = s + 2 + math.log(#tds / n[g]) end end for w in pairs(termos(x)) do if tt[w] then k = k + 1 end end
         s = s + math.min(2.4, k * .6); if c > 0 or s >= 1.8 then o[#o + 1] = { x = x, s = s } end end end
-    table.sort(o, function(p, q) if p.s ~= q.s then return p.s > q.s end return p.x.id < q.x.id end); local r = {}; for i = 1, math.min(6, #o) do r[i] = o[i].x end return r
+    table.sort(o, function(p, q) if p.s ~= q.s then return p.s > q.s end return p.x.id < q.x.id end); return o
+end
+local function parecidos(b) local r = {}; for i, q in ipairs(semelhantes(b)) do if i > 6 then break end r[i] = q.x end return r end
+-- da estante e ainda não lidos, somando a semelhança com cada livro de que a pessoa gostou no ano
+function sugeridos(l)
+    local base = {}; for _, b in ipairs(l) do if (V(b.nota) or 0) >= 3.5 and #base < 8 then base[#base + 1] = b end end if #base == 0 then for i = 1, math.min(5, #l) do base[i] = l[i] end end
+    local s, o = {}, {}; for _, b in ipairs(base) do for _, q in ipairs(semelhantes(b)) do if D.situacao(q.x) == "" and #(q.x.reads or {}) == 0 then if not s[q.x.id] then s[q.x.id] = 0; o[#o + 1] = q.x end s[q.x.id] = s[q.x.id] + q.s * math.max(1, V(b.nota) or 1) end end end
+    table.sort(o, function(a, b) if s[a.id] ~= s[b.id] then return s[a.id] > s[b.id] end return a.id < b.id end); return o
+end
+-- total de páginas da edição de papel, digitado pela pessoa; fica só neste Kindle
+function Casa:totalPags(id)
+    local b = D.livros[id].livro; local n, meu = D.edicao(b); local function poe(v) local t = B.aj("totais") or B.objeto{}; t[id] = v; B.aj("totais", t); if v then B.aj("paginas", "impressas") end self:refaz() end
+    local l = { { "Digitar o total do livro impresso", function() campo("Páginas do livro impresso", n and tostring(math.floor(n)) or "", "Olhe a última página numerada", "number", function(v) v = tonumber(v); if v and v >= 2 then poe(math.min(20000, math.floor(v))) end end) end } }
+    if meu then l[#l + 1] = { (V(b.gb) and tonumber(V(b.gb.pags)) or 0) >= 2 and "Voltar ao total do Google Livros: " .. B.num(b.gb.pags) or "Apagar o total digitado", function() poe(B.nulo) end } end
+    menu("Páginas de " .. b.title, l)
 end
 function Casa:p_info(p, t)
     local id = t.id; local b = D.livros[id].livro; self:topo(p, b.title); local v = V(b.nota) or 0
@@ -291,8 +347,8 @@ function Casa:p_info(p, t)
     p:zona(20, 66, 200, 62, function(g) local x = (g.pos.x / T.escala() - 24) / 32; local n = math.max(.5, math.min(5, math.ceil(x * 2) / 2)); self:mexe(id, function(q) q.nota = q.nota == n and 0 or n end) end)
     p:txt(310, 84, "Nota do público", "I4", 15, { cor = T.CINZA }); local pu = pub(b); if pu then local w = p:txt(310, 114, B.dec1(pu), "I7", 22); p:txt(316 + w, 114, V(b.pub.n) and B.pl(b.pub.n, "voto", "votos") or "de 5", "I4", 15) else p:txt(310, 112, "Sem nota", "I4", 15) end
     local det = {}; local function f(a, x) if x and x ~= "" then det[#det + 1] = { a, tostring(x) } end end
-    f("Gênero", table.concat(b.genres or {}, ", ")); f("Formato", V(b.fmt)); if D.conta(b) > 0 then f("Páginas", B.num(D.conta(b))) end f("Ano", V(b.year)); f("Leituras", cheia(b.reads)); local rec = D.recs["c:" .. id]; if not D.fisico(b) then f("No Kindle", D.pronto(id) and "Baixado" or rec and "Não baixado, " .. B.tam(rec.tam) or "Não baixado") end
-    local yd = self.H - 18 - #det * 32; p:txt(24, yd - 12, "Detalhes", "I7", 17); for i, x in ipairs(det) do local y = yd + (i - 1) * 32; p:ret(24, y, 552, 1); p:txt(24, y + 22, x[1], "I4", 15, { cor = T.CINZA }); p:txt(576, y + 22, x[2], "I6", 15, { al = "r", max = 380 }) end
+    f("Gênero", table.concat(b.genres or {}, ", ")); f("Formato", V(b.fmt)); if b.kind == "texto" then det[#det + 1] = { "Páginas", D.impressas(b) and B.num(D.total(b)) .. " no livro impresso" or B.num(D.conta(b)) .. " no aplicativo", function() self:totalPags(id) end } elseif D.conta(b) > 0 then f("Páginas", B.num(D.conta(b))) end f("Ano", V(b.year)); f("Leituras", cheia(b.reads)); local rec = D.recs["c:" .. id]; if not D.fisico(b) then f("No Kindle", D.pronto(id) and "Baixado" or rec and "Não baixado, " .. B.tam(rec.tam) or "Não baixado") end
+    local yd = self.H - 18 - #det * 32; p:txt(24, yd - 12, "Detalhes", "I7", 17); for i, x in ipairs(det) do local y = yd + (i - 1) * 32; p:ret(24, y, 552, 1); p:txt(24, y + 22, x[1], "I4", 15, { cor = T.CINZA }); p:txt(x[3] and 554 or 576, y + 22, x[2], "I6", 15, { al = "r", max = 380 }); if x[3] then p:ico("right", 558, y + 7, 18); p:zona(24, y, 552, 32, x[3]) end end
     local y, lim = 142, yd - 34; local mesmos = {}; if V(b.author) then for _, x in ipairs(D.todos()) do if x.id ~= id and B.dobra(autor(x)) == B.dobra(autor(b)) then mesmos[#mesmos + 1] = x end end end; local par = parecidos(b); local filas = (#mesmos > 0 and 1 or 0) + (#par > 0 and 1 or 0)
     local sin = V(b.desc); if sin then p:txt(24, y + 14, "Sinopse", "I7", 17); local cab = math.max(2, math.floor((lim - filas * 122 - y - 30) / 23)); y = y + 26 + p:par(24, y + 24, 552, (sin:gsub("%s+", " ")), "L4", 16, { linhas = cab, lh = .42 }) + 14; p:zona(24, 142, 552, y - 142, function() UIManager:show(require("ui/widget/textviewer"):new{ title = "Sinopse", text = sin }) end) end
     local function fila(tit, l) if #l == 0 or y + 118 > lim + 12 then return end p:txt(24, y + 14, tit, "I7", 17, { max = 552 }); for i = 1, math.min(l == par and 6 or 6, #l) do local x = l[i]; capa(p, x.id, 24 + (i - 1) * 94, y + 26, 54, function() M.pilha = {}; self:abre{ t = "ficha", id = x.id, lista = { x.id } } end) end if #l == 1 then p:txt(92, y + 72, l[1].title, "I6", 15, { max = 480 }) elseif #l == 2 then p:txt(24 + 94 * 2, y + 60, l[1].title, "I6", 14.5, { max = 360 }); p:txt(24 + 94 * 2, y + 82, l[2].title, "I6", 14.5, { max = 360 }) end y = y + 122 end
@@ -311,7 +367,7 @@ function Casa:p_marcas(p, t)
     local fim = self.H - 54; local pgs, y = { {} }, 114
     for _, m in ipairs(l) do local a = p:par(0, 0, 516, V(m.s) or "", "L4", 18, { linhas = 6, lh = .4, so = "medir" }); local nt = V(m.nt); local bn = nt and p:par(0, 0, 516, nt, "I6", 15, { linhas = 4, lh = .35, so = "medir" }) or 0; local h = 44 + a + 14 + (nt and bn + 18 or 0); if y + h > fim and #pgs[#pgs] > 0 then pgs[#pgs + 1] = {}; y = 114 end table.insert(pgs[#pgs], { m, y, h, a }); y = y + h + 14 end
     t.pg = math.max(1, math.min(#pgs, t.pg or 1)); local function ir(n) if n >= 1 and n <= #pgs then t.pg = n; self:refaz("partial") end end; self.lado = function(_, d) ir(t.pg + d) end
-    for _, q in ipairs(pgs[t.pg]) do local m, Y, h, a = q[1], q[2], q[3], q[4]; p:caixa(24, Y, 552, h, { r = 18, traco = 2 }); p:txt(42, Y + 27, "Página " .. B.num(D.paginaDe(b, m.a)), "I6", 14.5, { cor = T.CINZA }); if m.fita then p:ico("mark", 536, Y + 13, 19) end; p:par(42, Y + 38, 516, V(m.s) or "", "L4", 18, { linhas = 6, lh = .4 })
+    for _, q in ipairs(pgs[t.pg]) do local m, Y, h, a = q[1], q[2], q[3], q[4]; p:caixa(24, Y, 552, h, { r = 18, traco = 2 }); p:txt(42, Y + 27, "Página " .. B.num(D.pag(b, m.a)), "I6", 14.5, { cor = T.CINZA }); if m.fita then p:ico("mark", 536, Y + 13, 19) end; p:par(42, Y + 38, 516, V(m.s) or "", "L4", 18, { linhas = 6, lh = .4 })
         if V(m.nt) then p:ret(42, Y + 46 + a, 516, 1); p:par(42, Y + 54 + a, 516, m.nt, "I6", 15, { linhas = 4, lh = .35 }) end; p:zona(24, Y, 552, h, function() self:le(id, m.a) end) end
     p:pagina(self.H - 50, t.pg, #pgs, ir)
 end
@@ -358,7 +414,7 @@ end
 function K.qr(p, s, x, y, w) local q = require("ui/widget/qrwidget"):new{ text = s, width = T.px(w), height = T.px(w) }; if q.image then local g = q.image:getWidth(); p.bb:blitFrom(q.image, T.px(x) + math.floor((T.px(w) - g) / 2), T.px(y), 0, 0, g, g) end q:free() end
 
 -- ---------- Ajustes, por categorias ----------
-local CATS = { { "conta", "Conta e sincronização", "Google Drive, Wi‑Fi e sincronizar sozinho", "nuvem" }, { "tela", "Tela", "Brilho, letra, Tela de descanso e barra de baixo", "tela" }, { "livros", "Livros e leitura", "Meta, fonte, margens e alinhamento do texto", "book" }, { "sistema", "Sistema", "Atualizações, abrir com o KOReader e sair", "gear" } }
+local CATS = { { "conta", "Conta e sincronização", "Google Drive, Wi‑Fi e sincronizar sozinho", "nuvem" }, { "tela", "Tela", "Brilho, letra, Tela de descanso e barra de baixo", "tela" }, { "livros", "Livros e leitura", "Meta, contagem de páginas, fonte e margens", "book" }, { "sistema", "Sistema", "Atualizações, abrir com o KOReader e sair", "gear" } }
 function Casa:p_ajustes(p)
     self:topo(p, "Ajustes"); local y = 76
     if K.nova then p:caixa(24, y, 552, 96, { r = 18, traco = 2, cor = T.CLARO }); p:txt(42, y + 32, "Atualização disponível" .. (K.nova.versao and ": " .. K.nova.versao or ""), "I7", 17); p:txt(42, y + 58, K.nova.nota, "I4", 15, { max = 330 }); p:txt(42, y + 80, "Seus livros e marcações continuam como estão.", "I4", 14, { max = 330, cor = T.CINZA }); p:bot(420, y + 28, 138, 40, "Atualizar", function() K.instala() end, { cheio = true }); y = y + 112 end
@@ -380,7 +436,7 @@ function Casa:p_cat(p, t)
         l("Letras mais nítidas", B.aj("nitida") ~= false and "Ligado" or "Desligado", function() B.aj("nitida", B.aj("nitida") == false); T.nitida(B.aj("nitida")); self:refaz("full") end); fim()
     elseif qual == "livros" then
         local o = Letra.le(); l("Meta de leitura", (function() local m = D.metas(); return m[m.u] .. (m.u == "pag" and " páginas" or " minutos") .. " por dia" end)(), function() self:meta() end)
-        l("Texto dos livros", o.fonte .. ", tamanho " .. tostring(o.tam):gsub("%.", ","), function() self:abre{ t = "letra" } end); fim("Fonte, margens, espaços e alinhamento valem para todos os livros de texto. Durante a leitura, a mesma janela abre em Aa.")
+        l("Contagem de páginas", B.aj("paginas") ~= "app" and "Livro impresso" or "Aplicativo Livros", function() B.aj("paginas", B.aj("paginas") ~= "app" and "app" or "impressas"); self:refaz() end); l("Texto dos livros", o.fonte .. ", tamanho " .. tostring(o.tam):gsub("%.", ","), function() self:abre{ t = "letra" } end); fim("Fonte, margens, espaços e alinhamento valem para todos os livros de texto. Durante a leitura, a mesma janela abre em Aa.\n\nLivro impresso usa o total de páginas do Google Livros. Se faltar ou for de outra edição, digite o seu em Mais informações, na linha Páginas. A meta diária continua contando como no aplicativo.")
     else
         local md = B.aj("atualizar") or "avisar"; local MD = { avisar = "Avisar antes", sozinho = "Atualizar sozinho", nunca = "Desligado" }
         l("Atualizações pelo GitHub", MD[md], function() local m = {}; for _, k in ipairs{ "avisar", "sozinho", "nunca" } do m[#m + 1] = { MD[k], function() B.aj("atualizar", k); self:refaz() end, md == k } end menu("Quando houver uma versão nova", m) end)
@@ -428,7 +484,7 @@ N.acao = { novos = naCasa(function(a) if a.id and D.livros[a.id] then K.casa:fic
 local function retrato() local o, n = {}, 0; for id, d in pairs(D.livros) do o[id] = { V(d.livro.pos) or 0, #(d.livro.marks or {}) }; n = n + 1 end return o, n end
 local function conta(antes, n)
     if n == 0 then local t = #D.todos(); if t > 0 then N.poe("novos", "novos", "Sua estante chegou", B.pl(t, "livro veio", "livros vieram") .. " do Google Drive.") end return end
-    local nv = {}; for _, b in ipairs(D.todos()) do local a = antes[b.id]; if not a then nv[#nv + 1] = b elseif (V(b.pos) or 0) ~= a[1] and D.situacao(b) == "lendo" and not S.mudou(b.id) then N.poe("lido", "lido:" .. b.id, b.title, "Você leu em outro aparelho. Agora está na página " .. B.num(D.paginaDe(b, V(b.pos) or 0)) .. ".", b.id) end end
+    local nv = {}; for _, b in ipairs(D.todos()) do local a = antes[b.id]; if not a then nv[#nv + 1] = b elseif (V(b.pos) or 0) ~= a[1] and D.situacao(b) == "lendo" and not S.mudou(b.id) then N.poe("lido", "lido:" .. b.id, b.title, "Você leu em outro aparelho. Agora está na página " .. B.num(D.pag(b, V(b.pos) or 0)) .. ".", b.id) end end
     if #nv == 1 then N.poe("novos", "novos", "Livro novo na estante", nv[1].title, nv[1].id) elseif #nv > 1 then N.poe("novos", "novos", #nv .. " livros novos na estante", nv[1].title .. ", " .. nv[2].title .. (#nv > 2 and " e mais" or "")) end
 end
 
