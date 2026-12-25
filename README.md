@@ -45,7 +45,7 @@ A letra dos menus muda em **Ajustes › Tela › Letra dos menus**.
 
 ## Aba do livro
 
-Toque no livro para virar e ler a sinopse na contracapa; outro toque desvira. Se o movimento ficar lento no seu Kindle, desligue em **Ajustes › Tela › Livro em movimento**. A leitura abre pelo botão.
+Toque no livro para ler a sinopse na contracapa; outro toque volta à capa. A leitura abre pelo botão.
 
 ## Meu ano
 
@@ -75,7 +75,7 @@ No Kindle há um tipo só de marcação, em cinza. Ao selecionar um trecho, toqu
 
 ## Tela de descanso
 
-Em **Ajustes › Tela › Tela de descanso** você escolhe o que aparece quando o Kindle dorme com o KOReader aberto: a capa do livro atual, as estatísticas da leitura (a semana, a previsão de término, o ritmo e as duas últimas marcações), ou a tela do próprio KOReader. O tempo, os dias e o ritmo de cada livro são contados a partir da versão 1.2.0 e ficam só neste Kindle. Em aparelhos com os anúncios da Amazon, o KOReader não controla essa tela.
+Em **Ajustes › Tela › Tela de descanso** você escolhe o que aparece quando o Kindle dorme com o KOReader aberto: a capa do livro atual, as estatísticas da leitura (as páginas de cada dia, o tempo que falta pela sua velocidade, as páginas por hora e as duas últimas marcações), ou a tela do próprio KOReader. O tempo, os dias e o ritmo de cada livro são contados a partir da versão 1.2.0 e ficam só neste Kindle. Em aparelhos com os anúncios da Amazon, o KOReader não controla essa tela.
 
 ## Painel e notificações
 

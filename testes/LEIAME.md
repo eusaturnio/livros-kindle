@@ -9,7 +9,7 @@ Rodam no Linux, com o KOReader de computador em `/home/claude/ko/VERSAO/lib/kore
 - `zera.sh`: recomeça o Drive de mentira com os livros de exemplo; rode antes de `tudo.sh`.
 - `t_barra.lua`: barra de baixo, Ajustes, lidos do ano, recentes e marcação única.
 - `t_ano.lua`: páginas do livro impresso, rodapé, tela de descanso e as três telas do Meu ano.
-- `t_livro.lua`: a aba do livro que vira, a lista e os cards do Início e a estante de quatro.
+- `t_livro.lua`: a aba do livro, as estatísticas da leitura, a lista e os cards do Início e a estante de quatro.
 - `t_painel.lua`: painel de cima em PDF e quadrinho, e a limpeza da tela entre as telas.
 - `t_melhora.lua`: os botões de Melhorias da janela Aa.
 - `t_descanso.lua`: tela de descanso, contas da leitura e lidos no ano.

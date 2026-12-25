@@ -15,7 +15,6 @@ local E = require("livros_leitura")
 local G = require("livros_google")
 local L = require("livros_livro")
 local N = require("livros_avisos")
-local Geom = require("ui/geometry")
 local Desc = require("livros_descanso")
 local Letra = require("livros_letra")
 local R = require("livros_rede")
@@ -359,41 +358,17 @@ end
 -- ---------- a aba do livro ----------
 local function lerT(b) if D.fisico(b) then return D.situacao(b) == "lendo" and "Atualizar a página" or "Estou lendo" end return D.situacao(b) == "lendo" and "Continuar lendo" or cheia(b.reads) > 0 and "Ler novamente" or "Começar a ler" end
 function Casa:le(id, pos) E.aoMudar = function() self:refaz("partial"); K.depois() end; E.abre(id, pos) end
--- ---------- aba do livro: um palco com o livro, que balança ao abrir e vira para mostrar a sinopse ----------
-local INCL, VIRADO = -.4, math.pi + .12 -- inclinação de descanso e posição da contracapa
-local PALCO, MEXE = { 156, 296 }, { 170, 150, 260, 282 } -- largura da capa e altura do centro; a parte da tela que se mexe
+-- ---------- aba do livro: um palco com o livro; tocar nele mostra a sinopse na contracapa ----------
+local INCL, VIRADO = -.4, math.pi + .12 -- inclinação da capa e da contracapa
 local function palavra(b) local s = D.situacao(b); return s == "lendo" and D.pct(b) .. "%" or s == "lido" and "Lido" or "Novo" end
--- passa o livro por uma lista de giros, um quadro de cada vez, redesenhando só a parte dele. Para sozinho se a tela mudar ou se o Kindle não der conta
-function Casa:anima(t, giros, pausa, fim)
-    local vez = {}; self.vez = vez; local i, lentos = 0, 0; local time = require("ui/time")
-    local function quadro()
-        if self.vez ~= vez or M.pilha[#M.pilha] ~= t or K.casa ~= self or not D.livros[t.id] then if self.vez == vez then self.vez = nil end if self.vez == nil then t.virando, t.giro = nil, nil end return end
-        i = i + 1; if i > #giros or lentos > 1 or UIManager:getTopmostVisibleWidget() ~= self then self.vez = nil; t.giro = giros[#giros]; return fim() end
-        t.giro = giros[i]; local a = time.now()
-        if self.img and self.suja == false then C.palco(T.novo(self.img), t.id, palavra(D.livros[t.id].livro), 600, 472, T.cor(0xDA), t.giro, PALCO[1], PALCO[2], MEXE) else self.suja = true end
-        if time.to_s(time.now() - a) > .7 then lentos = lentos + 1 end
-        local d = Geom:new{ x = T.px(MEXE[1]), y = T.px(MEXE[2]), w = T.px(MEXE[3]), h = T.px(MEXE[4]) }; UIManager:setDirty(self, function() return "ui", d end); UIManager:scheduleIn(pausa, quadro)
-    end
-    quadro()
-end
-local function mexe() return B.aj("mexe") ~= false end
-function Casa:balanca(t)
-    local g = {}; for i = 1, 8 do g[i] = INCL + .14 * math.sin(i / 8 * 2 * math.pi) end
-    self:anima(t, g, .34, function() self:refaz("partial") end)
-end
-function Casa:vira(t)
-    if self.vez and t.virando then return end; local ida = not t.verso; local g = {}; for i = 1, 6 do local u = i / 7; u = u * u * (3 - 2 * u); g[i] = ida and INCL + (VIRADO - INCL) * u or VIRADO - (VIRADO - INCL) * u end
-    local function fim() t.virando = nil; t.giro = nil; t.verso = ida or nil; self:refaz("full") end; if not mexe() then return fim() end
-    t.virando = true; if ida then self:anima(t, g, .28, fim) else t.verso = nil; t.giro = VIRADO; self:refaz("full"); UIManager:scheduleIn(.5, function() self:anima(t, g, .28, fim) end) end
-end
 function Casa:p_ficha(p, t)
     local id = t.id; local b = D.livros[id].livro; local H = self.H; local l = t.lista or {}; local at; for i, x in ipairs(l) do if x == id then at = i end end
-    if t.visto ~= id then t.visto = id; t.verso, t.giro, t.virando = nil, nil, nil; self.vez = nil; if mexe() then UIManager:scheduleIn(.8, function() if t.visto == id and M.pilha[#M.pilha] == t and not t.verso and not t.virando and K.casa == self then self:balanca(t) end end) end end
+    if t.visto ~= id then t.visto, t.verso = id, nil end
     local function vz(d) local n = at and l[at + d]; if n and D.livros[n] then t.id = n; self:refaz("full") end end
     self.lado = function(_, d) vz(d) end; self.vertical = function(s, d) if d == "south" then s:volta() elseif d == "north" then s:abre{ t = "info", id = id } end end
     local vs = t.verso; local hs = vs and H - 160 or 432; local rd, li = D.situacao(b) == "lendo", D.situacao(b) == "lido"
-    if vs then C.palco(p, id, nil, 600, hs + 40, T.cor(0xDA), VIRADO, math.min(356, (hs - 90) / 1.545), hs / 2 + 2) else C.palco(p, id, palavra(b), 600, hs + 40, T.cor(0xDA), t.giro or INCL, PALCO[1], PALCO[2]) end
-    p:zona(vs and 90 or 170, 64, vs and 420 or 260, hs - 64, function() self:vira(t) end)
+    if vs then C.palco(p, id, nil, 600, hs + 40, T.cor(0xDA), VIRADO, math.min(356, (hs - 90) / 1.545), hs / 2 + 2) else C.palco(p, id, palavra(b), 600, hs + 40, T.cor(0xDA), INCL, 156, 296) end
+    p:zona(vs and 90 or 170, 64, vs and 420 or 260, hs - 64, function() t.verso = not vs or nil; self:refaz("full") end)
     p:caixa(0, hs, 600.5, H - hs + 60, { r = 30, fundo = T.BRANCO })
     for _, q in ipairs{ { "x", 20, function() self:volta() end }, { "mark", 488, function() self:pastas(id) end }, { "dots", 540, function() self:opcoes(id) end } } do p:caixa(q[2], 18, 40, 40, { r = 20, fundo = T.BRANCO }); p:ico(q[1], q[2] + 7, 25, 26); p:zona(q[2] - 5, 10, 52, 56, q[3]) end
     local rec = D.recs["c:" .. id]; local acao = lerT(b) .. (not D.pronto(id) and not D.fisico(b) and rec and " (baixar " .. B.tam(rec.tam) .. ")" or ""); local function vaiAutor() M.aut = autor(b); M.gen = nil; M.st = ""; B.aj("vista", "grade"); M.pag.estante = 1; self:vai("estante") end
@@ -540,7 +515,7 @@ function Casa:p_cat(p, t)
         l("Wi‑Fi", ok and wf and "Ligado" or "Desligado", function() if ok and wf then NetworkMgr:toggleWifiOff(function() self:refaz() end, true) else NetworkMgr:toggleWifiOn(function() self:refaz() end, false, true) end end); fim()
     elseif qual == "tela" then
         if Device:hasFrontlight() then local pw = Device:getPowerDevice(); p.mg = 24; p:regua(y + 28, "Brilho", pw:frontlightIntensity(), pw.fl_min, pw.fl_max, 1, function(v) pw:setIntensity(v); UIManager:scheduleIn(.1, function() self:refaz() end) end); y = y + 58 end
-        local q, um = cards(); l("Cards do Início", (q == "dois" and "Os dois, " or q == "meta" and "Só a meta, " or "Só os lidos, ") .. (um and "1×2" or "1×1"), function() self:abre{ t = "cards" } end); l("Livro em movimento", B.aj("mexe") ~= false and "Ligado" or "Desligado", function() B.aj("mexe", B.aj("mexe") == false); self:refaz() end)
+        local q, um = cards(); l("Cards do Início", (q == "dois" and "Os dois, " or q == "meta" and "Só a meta, " or "Só os lidos, ") .. (um and "1×2" or "1×1"), function() self:abre{ t = "cards" } end);
         l("Barra de baixo", "Ordem e tamanho", function() self:abre{ t = "barra" } end); l("Tela de descanso", (function() for _, x in ipairs(Desc.MODOS) do if x[1] == Desc.modo() then return x[2] end end end)(), function() self:abre{ t = "descanso" } end)
         l("Letra dos menus", B.aj("letra") or "Inter", function() local m = {}; for _, n in ipairs{ "Inter", "Amazon Ember", "Atkinson", "Lexend" } do if T.arquivo(n) then m[#m + 1] = { n, function() B.aj("letra", n); T.menu(n); self:refaz() end, (B.aj("letra") or "Inter") == n } end end menu("Letra dos menus", m) end)
         l("Letras mais nítidas", B.aj("nitida") ~= false and "Ligado" or "Desligado", function() B.aj("nitida", B.aj("nitida") == false); T.nitida(B.aj("nitida")); self:refaz("full") end); fim()

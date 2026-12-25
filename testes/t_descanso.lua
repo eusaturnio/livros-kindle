@@ -13,9 +13,9 @@ X.roda(function()
     B.aj("descanso", "estat"); dorme("98-estat-antes"); dorme("99-desligar", "poweroff")
     -- lê de verdade por um tempo e dorme com o livro aberto
     K.casa:volta(); K.casa:volta(); b.pos = b.st[4]; b.started = true; b.done = false; b.opened = B.agora(); D.salva(dc); K.casa:le(dc); X.espera(2.5); X.fechaAvisos(); for _ = 1, 4 do X.toca(560, 400); X.espera(3) end
-    X.diz("aberto", E.aberto() == dc); dorme("100-estat-lendo"); local r = D.ritmo(dc); X.diz("ritmo", r.hoje, r.porDia, r.dias, string.format("%.2f", r.min)); X.diz("continua lendo", E.lendo())
+    X.diz("aberto", E.aberto() == dc); dorme("100-estat-lendo"); local r = D.ritmo(dc); X.diz("ritmo", r.hoje, r.media, r.dias, string.format("%.2f", r.min)); X.diz("continua lendo", E.lendo())
     -- vários dias de leitura, com contas conhecidas: 70 páginas em 5 dias = 14 por dia
-    local q = D.rit[dc]; q.min = 252; q.de = os.date("%Y-%m-%d", os.time() - 4 * 86400); q.dias = B.objeto{ [os.date("%Y-%m-%d", os.time() - 4 * 86400)] = 40, [os.date("%Y-%m-%d", os.time() - 86400)] = 30 }; r = D.ritmo(dc); X.diz("conta", r.porDia, r.dias, "restam", D.conta(b) - D.paginaDe(b, b.pos)); dorme("101-estat-dias")
+    local q = D.rit[dc]; q.min = 252; q.de = os.date("%Y-%m-%d", os.time() - 4 * 86400); q.dias = B.objeto{ [os.date("%Y-%m-%d", os.time() - 4 * 86400)] = 40, [os.date("%Y-%m-%d", os.time() - 86400)] = 30 }; r = D.ritmo(dc); X.diz("conta", r.media, r.dias, "restam", D.conta(b) - D.paginaDe(b, b.pos)); dorme("101-estat-dias")
     B.aj("descansoMarcas", false); dorme("102-sem-marcas"); B.aj("descansoMarcas", true)
     -- leitura deitada: a imagem sai em pé e a página volta deitada
     require("apps/reader/readerui").instance:handleEvent(require("ui/event"):new("SetRotationMode", 1)); X.espera(1); X.diz("deitada", Tela:getWidth(), Tela:getHeight()); dorme("103-deitada"); X.diz("voltou deitada", Tela:getWidth(), Tela:getHeight()); require("apps/reader/readerui").instance:handleEvent(require("ui/event"):new("SetRotationMode", 0)); X.espera(1)

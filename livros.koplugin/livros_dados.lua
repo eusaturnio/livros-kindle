@@ -96,8 +96,8 @@ local function diaN(k) local y, m, d = k:match("(%d+)-(%d+)-(%d+)"); return math
 function D.ritmo(id)
     local r = D.rit[id]; local hj = B.dia(); local o = { min = 0, hoje = D.pg.dia == hj and #(D.pg.l[id] or {}) or 0 }; if not r then return o end
     o.min = V(r.min) or 0; o.dias = math.max(1, diaN(hj) - diaN(r.de) + 1)
-    -- páginas por dia das últimas duas semanas, contando os dias sem leitura
-    local jan, s = math.min(14, o.dias), 0; for k, n in pairs(r.dias) do if diaN(hj) - diaN(k) < jan then s = s + n end end; if s > 0 then o.porDia = s / jan end
+    -- média de páginas nos dias em que houve leitura. O dia de hoje, ainda pela metade, só entra se faltarem outros
+    local s, n = 0, 0; for k, v in pairs(r.dias) do if v > 0 and k ~= hj then s = s + v; n = n + 1 end end; local h = V(r.dias[hj]) or 0; o.lidos = n + (h > 0 and 1 or 0); if n < 2 then s = s + h; n = o.lidos end; if n > 0 then o.media = s / n end
     return o
 end
 -- páginas deste livro em cada um dos últimos sete dias e quantos dias seguidos de leitura, até hoje ou ontem
