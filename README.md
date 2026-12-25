@@ -2,7 +2,7 @@
 
 O [Livros](https://github.com/eusaturnio/livros) dentro do Kindle, como plugin do [KOReader](https://github.com/koreader/koreader). A estante, o ponto da leitura, as marcações, as notas e as metas são os mesmos do aplicativo, pelo Google Drive.
 
-![Início, Tela de descanso e Meu ano](imagens/telas.png)
+![Início, aba do livro, Tela de descanso e Meu ano](imagens/telas.png)
 
 ## Instalar
 
@@ -37,6 +37,15 @@ Com um livro aberto, toque no meio da página e depois em **Aa**. A página muda
 - **Melhorias:** contraste, negrito, traço mais nítido e divisão de palavras.
 
 A letra dos menus muda em **Ajustes › Tela › Letra dos menus**.
+
+## Início
+
+- **Lista de capas:** toque no título, na seta, para trocar entre os adicionados recentemente, os Favoritos e o Quero ler.
+- **Cards:** em **Ajustes › Tela › Cards do Início**, escolha a meta de hoje, os lidos do ano ou os dois. Os dois ficam lado a lado (1×1) ou um por vez na linha inteira (1×2); nesse caso, toque na bolinha ou deslize para ver o outro.
+
+## Aba do livro
+
+Toque no livro para virar e ler a sinopse na contracapa; outro toque desvira. Se o movimento ficar lento no seu Kindle, desligue em **Ajustes › Tela › Livro em movimento**. A leitura abre pelo botão.
 
 ## Meu ano
 

@@ -110,13 +110,57 @@ function C.cena(p, ids, x, y, w, h, sobre)
     end
     if sobre then return end p.bb:blitFrom(bb, T.px(x), T.px(y), 0, 0, W, H); bb:free()
 end
--- um livro só, na mesma posição do livro da frente da estante, com uma palavra gigante atrás (como 38%).
+-- um livro só, no centro de uma palavra gigante (como 38%), menor que ela para o número continuar à vista.
 -- Em telas de poucos pixels, desenha no dobro e reduz, para as bordas ficarem lisas
 function C.vitrine(p, id, texto, w, h, fundo)
     local k = T.escala() < 1.5 and 2 or 1; local g = BB.new(T.px(w * k), T.px(h * k), BB.TYPE_BB8); g:fill(fundo); local q = T.novo(g); local base = 200 * k
-    local t = math.min(base * (w - 12) * k / q:largura(texto, "I7", base), 330 * k); q:txt(w * k / 2, (h * .48) * k + t * .36, texto, "I7", t, { al = "c", cor = T.BRANCO })
-    local a = h - 40; local L = a * 1.38; C.cena(q, { nil, id, nil }, (w - L) / 2 * k, 14 * k, L * k, a * k, true)
+    local t = math.min(base * (w - 24) * k / q:largura(texto, "I7", base), 300 * k); q:txt(w * k / 2, (h * .48) * k + t * .36, texto, "I7", t, { al = "c", cor = T.BRANCO })
+    local a = 236; local L = a * 1.38; C.cena(q, { nil, id, nil }, (w - L) / 2 * k, (h * .48 - a / 2) * k, L * k, a * k, true)
     if k > 1 then local r = RenderImage:scaleBlitBuffer(g, T.px(w), T.px(h), true); g = r end
     p.bb:blitFrom(g, 0, 0, 0, 0, g:getWidth(), g:getHeight()); g:free()
+end
+-- ---------- livro solto, que gira ----------
+local ESPL, TAB, REC, DISTL = .42, .045, .05, 17 -- espessura do livro, capa dura, recuo das folhas e distância da câmera
+local function tomDa(id) local c = C.bb(id, 256); return ffi.cast("uint8_t*", c.data)[math.floor(c:getHeight() * .4) * tonumber(c.stride) + c:getWidth() - 3] end
+local function dobro() return T.escala() < 1.5 and 2 or 1 end
+-- a contracapa e a lombada ficam guardadas só para o último livro
+local ult = {}
+local function guarda(n, id, f) local u = ult[n]; if u and u.id == id then return u.bb end if u then u.bb:free() end ult[n] = { id = id, bb = f() }; return ult[n].bb end
+function C.solta() for n, u in pairs(ult) do u.bb:free(); ult[n] = nil end end
+local function verso(id) return guarda("verso", id, function()
+    local b, w = D.livros[id].livro, 356 * dobro(); local g = BB.new(T.px(w), T.px(w * 1.5), BB.TYPE_BB8); g:fill(BB.Color8(tomDa(id))); local q, h, m, l = T.novo(g), w * 1.5, w * .06, w * .044
+    q:caixa(m, m, w - 2 * m, h - 2 * m, { r = w * .02, fundo = T.BRANCO }); q:txt(m * 2, m * 2 + w * .05, "Sinopse", "I7", w * .042)
+    q:par(m * 2, m * 2 + w * .1, w - 4 * m, ((B.v(b.desc) or "Este livro ainda não tem sinopse."):gsub("%s+", " ")), "L4", l, { linhas = math.floor((h - 6 * m - w * .16) / (l * 1.56)), lh = .5, al = "justify" })
+    q:txt(m * 2, h - m * 2, B.v(b.author) or "", "I5", w * .04, { cor = T.CINZA, max = w - 4 * m }); return g
+end) end
+local function lombada(id) return guarda("lombada", id, function()
+    local b, tom = D.livros[id].livro, tomDa(id); local g = BB.new(T.px(620), T.px(90), BB.TYPE_BB8); g:fill(BB.Color8(math.floor(tom * .8))); local q, cor = T.novo(g), tom < 150 and T.BRANCO or T.PRETO
+    local a = math.min(210, q:largura(B.v(b.author) or "", "I5", 26)); q:txt(36, 60, b.title, "L7", 44, { max = 520 - a, cor = cor }); q:txt(584, 57, B.v(b.author) or "", "I5", 26, { max = 211, al = "r", cor = cor }); local r = g:rotatedCopy(270); g:free(); return r
+end) end
+-- desenha o livro em g. ox, oy: centro em pontos; e: pontos por unidade; giro: 0 é a capa de frente, pi a contracapa
+local function livro(g, id, ox, oy, e, giro)
+    local cg, sg, ci, si = math.cos(giro), math.sin(giro), math.cos(-.1), math.sin(-.1); local w2, h2, E, t, m = BW / 2, BH / 2, ESPL, TAB, REC; local tom = tomDa(id)
+    -- sombra macia, embaixo e à direita: quanto mais para dentro, mais escura
+    local a = math.abs(sg) * E / 2 + math.abs(cg) * w2; local x0, y0, x1, y1 = ox + (-a + .013) * e, oy - (h2 - .053) * e, ox + (a + .307) * e, oy + (h2 + .247) * e; local passo = .013 * e; local esc = {}; for i = 0, 20 do esc[i] = (251.5 / 255) ^ i end
+    local d, st, W, H = ffi.cast("uint8_t*", g.data), tonumber(g.stride), g:getWidth(), g:getHeight()
+    for y = math.max(0, math.floor(y0)), math.min(H - 1, math.ceil(y1)) do local ny = math.min(y - y0, y1 - y) / passo; for x = math.max(0, math.floor(x0)), math.min(W - 1, math.ceil(x1)) do local n = math.floor(math.min(ny, (x - x0) / passo, (x1 - x) / passo)) + 1; if n > 0 then if n > 20 then n = 20 end local i = y * st + x; d[i] = d[i] * esc[n] end end end
+    local function face(...) local r = {}; for _, v in ipairs{ ... } do local X, Y, Z = v[1], v[2], v[3] + E / 2; local px, pz = X * cg + Z * sg, -X * sg + Z * cg; local y2, z2 = Y * ci - pz * si, Y * si + pz * ci; local s = DISTL / (DISTL - z2) * e; r[#r + 1] = ox + px * s; r[#r + 1] = oy - y2 * s end return r end
+    local longe = cg > 0 and -E or 0; plano(g, face({ -w2, h2, longe }, { w2, h2, longe }, { w2, -h2, longe }, { -w2, -h2, longe }), nil, math.floor(tom * .5))
+    if sg < 0 then
+        plano(g, face({ w2, h2, -E + t }, { w2, h2, -E }, { w2, -h2, -E }, { w2, -h2, -E + t }), nil, math.floor(tom * .4))
+        for i = 0, 8 do local A, F = -t - (E - 2 * t) * i / 9, -t - (E - 2 * t) * (i + 1) / 9; plano(g, face({ w2 - m, h2 - m, A }, { w2 - m, h2 - m, F }, { w2 - m, -h2 + m, F }, { w2 - m, -h2 + m, A }), nil, i == 0 and 0xA8 or i % 2 == 0 and 0xE6 or 0xD0) end
+        plano(g, face({ w2, h2, 0 }, { w2, h2, -t }, { w2, -h2, -t }, { w2, -h2, 0 }), nil, math.floor(tom * .6))
+    else plano(g, face({ -w2, h2, -E }, { -w2, h2, 0 }, { -w2, -h2, 0 }, { -w2, -h2, -E }), lombada(id)) end
+    if cg > 0 then plano(g, face({ -w2, h2, 0 }, { w2, h2, 0 }, { w2, -h2, 0 }, { -w2, -h2, 0 }), C.bb(id, 256)) else plano(g, face({ w2, h2, -E }, { -w2, h2, -E }, { -w2, -h2, -E }, { w2, -h2, -E }), verso(id)) end
+end
+-- palco de w por h: fundo, palavra gigante (se houver) e o livro com a capa na largura bw e o centro em by.
+-- so = { x, y, w, h }: refaz só essa parte, para o livro se mexer
+function C.palco(p, id, texto, w, h, fundo, giro, bw, by, so)
+    local k = dobro(); so = so or { 0, 0, w, h }; local X, Y, L, A = T.px(so[1]), T.px(so[2]), T.px(so[3]), T.px(so[4])
+    local g = BB.new(L * k, A * k, BB.TYPE_BB8); g:fill(fundo)
+    if texto then local q = T.novo(g); local x0, y0 = X * k / T.escala(), Y * k / T.escala(); local t = math.min(200 * k * (w - 24) * k / q:largura(texto, "I7", 200 * k), 300 * k); q:txt(w * k / 2 - x0, 182 * k + t * .36 - y0, texto, "I7", t, { al = "c", cor = T.BRANCO }) end
+    livro(g, id, (T.px(w / 2) - X) * k, (T.px(by) - Y) * k, T.px(bw) * k / BW, giro)
+    if k > 1 then g = RenderImage:scaleBlitBuffer(g, L, A, true) end
+    p.bb:blitFrom(g, X, Y, 0, 0, L, A); g:free()
 end
 return C
